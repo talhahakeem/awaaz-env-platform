@@ -21,3 +21,4 @@ else
     }
     </tbody></table></div>
 }
+@await Html.PartialAsync("_Pagination", new PaginationViewModel { Page = Model.Page, TotalPages = Model.TotalPages })

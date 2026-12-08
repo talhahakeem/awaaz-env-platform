@@ -11,8 +11,9 @@ using Microsoft.EntityFrameworkCore;
 namespace Awaaz.Web.Controllers;
 
 [Authorize(Roles = "Admin")]
-public sealed class AdminAwarenessController(ApplicationDbContext db, IProtectedFileStorage storage) : Controller
+public sealed class AdminAwarenessController(ApplicationDbContext db, IProtectedFileStorage storage, ILogger<AdminAwarenessController> logger) : Controller
 {
+    private const long MultipartLimit = 52_559_872;
     public async Task<IActionResult> Index()
     {
         var campaigns = await db.AwarenessCampaigns.AsNoTracking().OrderByDescending(x => x.UpdatedAtUtc)
@@ -27,7 +28,7 @@ public sealed class AdminAwarenessController(ApplicationDbContext db, IProtected
     [HttpGet]
     public IActionResult Create() => View(new AwarenessCampaignInputViewModel());
 
-    [HttpPost, ValidateAntiForgeryToken]
+    [HttpPost, ValidateAntiForgeryToken, RequestSizeLimit(MultipartLimit), RequestFormLimits(MultipartBodyLengthLimit = MultipartLimit), Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("Sensitive")]
     public async Task<IActionResult> Create(AwarenessCampaignInputViewModel model)
     {
         if (!ModelState.IsValid) return View(model);
@@ -38,7 +39,8 @@ public sealed class AdminAwarenessController(ApplicationDbContext db, IProtected
         await ApplyCoverAsync(model.CoverImage, campaign);
         if (!ModelState.IsValid) return View(model);
         db.AwarenessCampaigns.Add(campaign);
-        await db.SaveChangesAsync();
+        await ProtectedUploadCleanup.PersistWithCompensationAsync(storage, campaign.CoverStorageKey,
+            () => db.SaveChangesAsync(HttpContext.RequestAborted), logger, CancellationToken.None);
         TempData["StatusMessage"] = "Campaign saved as a draft.";
         return RedirectToAction(nameof(Details), new { id = campaign.Id });
     }
@@ -56,20 +58,25 @@ public sealed class AdminAwarenessController(ApplicationDbContext db, IProtected
         return model is null ? NotFound() : View(model);
     }
 
-    [HttpPost, ValidateAntiForgeryToken]
+    [HttpPost, ValidateAntiForgeryToken, RequestSizeLimit(MultipartLimit), RequestFormLimits(MultipartBodyLengthLimit = MultipartLimit), Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("Sensitive")]
     public async Task<IActionResult> Edit(Guid id, AwarenessCampaignInputViewModel model)
     {
         if (id != model.Id) return BadRequest();
         var campaign = await db.AwarenessCampaigns.SingleOrDefaultAsync(x => x.Id == id);
         if (campaign is null) return NotFound();
         if (!ModelState.IsValid) { model.ExistingCoverFileName = campaign.CoverOriginalFileName; return View(model); }
+        var previousCoverKey = campaign.CoverStorageKey;
         campaign.Title = model.Title.Trim(); campaign.Content = model.Content.Trim();
         campaign.Category = model.Category; campaign.Language = model.Language;
         campaign.StartsAtUtc = Normalize(model.StartsAtUtc); campaign.EndsAtUtc = Normalize(model.EndsAtUtc);
         campaign.UpdatedAtUtc = DateTime.UtcNow;
         await ApplyCoverAsync(model.CoverImage, campaign);
         if (!ModelState.IsValid) { model.ExistingCoverFileName = campaign.CoverOriginalFileName; return View(model); }
-        await db.SaveChangesAsync();
+        await ProtectedUploadCleanup.PersistWithCompensationAsync(storage,
+            campaign.CoverStorageKey != previousCoverKey ? campaign.CoverStorageKey : null,
+            () => db.SaveChangesAsync(HttpContext.RequestAborted), logger, CancellationToken.None);
+        if (campaign.CoverStorageKey != previousCoverKey)
+            await ProtectedUploadCleanup.DeleteAfterFailureAsync(storage, previousCoverKey, logger, HttpContext.RequestAborted);
         TempData["StatusMessage"] = "Campaign updated.";
         return RedirectToAction(nameof(Details), new { id });
     }

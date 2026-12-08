@@ -6,6 +6,8 @@
 <div class="d-flex justify-content-between align-items-center mb-4">
     <div><h1 class="mb-1">Admin dashboard</h1><p class="text-muted mb-0">Platform overview and items requiring attention.</p></div>
 </div>
+@if (TempData["StatusMessage"] is string statusMessage) { <div class="alert alert-success">@statusMessage</div> }
+@if (TempData["ErrorMessage"] is string errorMessage) { <div class="alert alert-warning">@errorMessage</div> }
 <div class="d-flex flex-wrap gap-2 mb-4">
     <a class="btn btn-success" asp-controller="AdminEvents" asp-action="Index">Review events</a>
     <a class="btn btn-outline-success" asp-controller="AdminComplaints" asp-action="Index">Review complaints</a>
@@ -13,6 +15,7 @@
     <a class="btn btn-outline-secondary" asp-controller="Maps" asp-action="Noise">Noise map</a>
     <a class="btn btn-outline-secondary" asp-controller="Maps" asp-action="PlantationIssues">Plantation issues map</a>
 </div>
+<section class="next-action" aria-label="Next action"><div><strong>Next action</strong><p>@(Model.Statistics.PendingPlantationEvents + Model.Statistics.PendingOrganizations > 0 ? $"Review {Model.Statistics.PendingPlantationEvents} event(s) and {Model.Statistics.PendingOrganizations} organization application(s)." : Model.Statistics.UnresolvedComplaints > 0 ? $"Review {Model.Statistics.UnresolvedComplaints} unresolved complaint(s)." : "Review platform activity and published awareness campaigns.")</p></div><a class="btn btn-success btn-sm" asp-controller="AdminEvents" asp-action="Index" asp-route-status="PendingApproval">Review queue</a></section>
 <div class="row g-3 mb-4">
     <div class="col-6 col-lg-3"><div class="card h-100 shadow-sm"><div class="card-body"><div class="text-muted small">Registered users</div><div class="display-6">@Model.Statistics.TotalUsers</div></div></div></div>
     <div class="col-6 col-lg-3"><div class="card h-100 shadow-sm"><div class="card-body"><div class="text-muted small">Volunteers</div><div class="display-6">@Model.Statistics.TotalVolunteers</div></div></div></div>
@@ -26,7 +29,7 @@
 <div class="row g-4">
     <div class="col-lg-6"><section class="card shadow-sm h-100"><div class="card-header fw-semibold">Recently registered users</div><div class="card-body p-0"><partial name="_EmptyOrTable" model='new { Empty = "No users have registered yet.", Rows = Model.RecentUsers.Select(x => new[] { x.FullName, x.Email, x.CreatedAtUtc.ToLocalTime().ToString("dd MMM yyyy") }).ToList() }' /></div></section></div>
     <div class="col-lg-6"><section class="card shadow-sm h-100"><div class="card-header fw-semibold">Recently submitted complaints</div><div class="card-body p-0"><partial name="_EmptyOrTable" model='new { Empty = "No complaints have been submitted.", Rows = Model.RecentComplaints.Select(x => new[] { x.ComplaintReference, x.SourceType, x.Status.ToString() }).ToList() }' /></div></section></div>
-    <div class="col-lg-6"><section class="card shadow-sm h-100"><div class="card-header fw-semibold">Pending organization applications</div><div class="card-body p-0"><partial name="_EmptyOrTable" model='new { Empty = "No organization applications are pending.", Rows = Model.PendingOrganizations.Select(x => new[] { x.OrganizationName, x.ContactEmail, x.CreatedAtUtc.ToLocalTime().ToString("dd MMM yyyy") }).ToList() }' /></div></section></div>
+    <div class="col-lg-6"><section class="card shadow-sm h-100"><div class="card-header fw-semibold">Pending organization applications</div><div class="card-body p-0">@if (Model.PendingOrganizations.Count == 0) { <p class="text-muted p-3 mb-0">No organization applications are pending.</p> } else { <div class="table-responsive"><table class="table table-sm table-hover mb-0"><thead><tr><th>Organization</th><th>Submitted</th><th>Review</th></tr></thead><tbody>@foreach (var item in Model.PendingOrganizations) { <tr><td><strong>@item.OrganizationName</strong><br /><span class="small text-muted">@item.ContactEmail</span></td><td>@item.CreatedAtUtc.ToLocalTime().ToString("dd MMM yyyy")</td><td><div class="d-flex gap-1"><form asp-action="ReviewOrganization" method="post"><input type="hidden" name="id" value="@item.Id" /><input type="hidden" name="status" value="Approved" /><button class="btn btn-sm btn-outline-success" type="submit">Approve</button></form><form asp-action="ReviewOrganization" method="post"><input type="hidden" name="id" value="@item.Id" /><input type="hidden" name="status" value="Rejected" /><input type="hidden" name="remarks" value="Application did not meet verification requirements." /><button class="btn btn-sm btn-outline-danger" type="submit">Reject</button></form></div></td></tr> }</tbody></table></div> }</div></section></div>
     <div class="col-lg-6"><section class="card shadow-sm h-100"><div class="card-header fw-semibold">Pending plantation events</div><div class="card-body p-0"><partial name="_EmptyOrTable" model='new { Empty = "No plantation events are awaiting approval.", Rows = Model.PendingEvents.Select(x => new[] { x.Title, x.OrganizationName, x.StartAtUtc.ToLocalTime().ToString("dd MMM yyyy") }).ToList() }' /></div></section></div>
 </div>
 <section class="card shadow-sm mt-4">

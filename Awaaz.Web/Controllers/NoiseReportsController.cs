@@ -11,8 +11,9 @@ using Microsoft.EntityFrameworkCore;
 namespace Awaaz.Web.Controllers;
 
 [Authorize(Roles = "Volunteer")]
-public sealed class NoiseReportsController(ApplicationDbContext db, IProtectedFileStorage storage) : Controller
+public sealed class NoiseReportsController(ApplicationDbContext db, IProtectedFileStorage storage, ILogger<NoiseReportsController> logger) : Controller
 {
+    private const long MultipartLimit = 52_559_872;
     [HttpGet]
     public async Task<IActionResult> Create()
     {
@@ -20,14 +21,13 @@ public sealed class NoiseReportsController(ApplicationDbContext db, IProtectedFi
         return View(new NoiseReportInputViewModel());
     }
 
-    [HttpPost, ValidateAntiForgeryToken]
+    [HttpPost, ValidateAntiForgeryToken, RequestSizeLimit(MultipartLimit), RequestFormLimits(MultipartBodyLengthLimit = MultipartLimit), Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("Sensitive")]
     public async Task<IActionResult> Create(NoiseReportInputViewModel model)
     {
         var category = await db.NoiseCategories.SingleOrDefaultAsync(x => x.Id == model.NoiseCategoryId && x.IsActive);
         if (category is null) ModelState.AddModelError(nameof(model.NoiseCategoryId), "Select an active noise category.");
         if (!ModelState.IsValid) { ViewData["Categories"] = await CategoriesAsync(); return View(model); }
         var userId = GetUserId();
-        await using var tx = await db.Database.BeginTransactionAsync();
         string? key = null; string? fileName = null; string? contentType = null; long? size = null;
         if (model.Photo is not null)
         {
@@ -47,19 +47,22 @@ public sealed class NoiseReportsController(ApplicationDbContext db, IProtectedFi
         var complaint = NewComplaint(userId, ComplaintSourceType.NoiseReport, noiseReportId: report.Id);
         db.Complaints.Add(complaint);
         db.ComplaintHistories.Add(NewHistory(complaint, userId));
-        await db.SaveChangesAsync(); await tx.CommitAsync();
+        await ProtectedUploadCleanup.PersistWithCompensationAsync(storage, key,
+            () => db.SaveChangesAsync(HttpContext.RequestAborted), logger, CancellationToken.None);
         TempData["StatusMessage"] = "Noise report submitted for administrative review.";
         return RedirectToAction(nameof(Details), new { id = report.Id });
     }
 
-    public async Task<IActionResult> Index()
+    public async Task<IActionResult> Index(int page = 1, int pageSize = 20)
     {
-        var reports = await db.NoiseReports.AsNoTracking().Where(x => x.ReporterUserId == GetUserId())
-            .OrderByDescending(x => x.CreatedAtUtc).Select(x => new ReportListItemViewModel {
+        (page, pageSize) = PaginationRules.Normalize(page, pageSize);
+        var query = db.NoiseReports.AsNoTracking().Where(x => x.ReporterUserId == GetUserId());
+        var totalCount = await query.CountAsync();
+        var reports = await query.OrderByDescending(x => x.CreatedAtUtc).Select(x => new ReportListItemViewModel {
                 Id = x.Id, Title = "Noise report", Category = x.NoiseCategory.Name,
                 ComplaintStatus = x.Complaint == null ? null : x.Complaint.Status, CreatedAtUtc = x.CreatedAtUtc
-            }).ToListAsync();
-        return View(reports);
+            }).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
+        return View(new PagedList<ReportListItemViewModel> { Items = reports, Page = page, PageSize = pageSize, TotalCount = totalCount });
     }
 
     public async Task<IActionResult> Details(Guid id)

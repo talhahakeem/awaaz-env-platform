@@ -3,6 +3,7 @@ using Awaaz.Web.Models;
 using Awaaz.Web.Models.Entities;
 using Awaaz.Web.Models.Enums;
 using Awaaz.Web.Models.ViewModels;
+using Awaaz.Web.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -13,7 +14,8 @@ namespace Awaaz.Web.Controllers;
 public sealed class AccountController(
     UserManager<ApplicationUser> userManager,
     SignInManager<ApplicationUser> signInManager,
-    ApplicationDbContext dbContext) : Controller
+    ApplicationDbContext dbContext,
+    IAuditService audit) : Controller
 {
     [AllowAnonymous]
     public IActionResult Login(string? returnUrl = null) =>
@@ -22,6 +24,7 @@ public sealed class AccountController(
     [HttpPost]
     [AllowAnonymous]
     [ValidateAntiForgeryToken]
+    [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("Sensitive")]
     public async Task<IActionResult> Login(LoginViewModel model)
     {
         if (!ModelState.IsValid)
@@ -61,6 +64,7 @@ public sealed class AccountController(
     [HttpPost]
     [AllowAnonymous]
     [ValidateAntiForgeryToken]
+    [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("Sensitive")]
     public async Task<IActionResult> RegisterVolunteer(VolunteerRegistrationViewModel model)
     {
         if (!ModelState.IsValid)
@@ -102,6 +106,7 @@ public sealed class AccountController(
     [HttpPost]
     [AllowAnonymous]
     [ValidateAntiForgeryToken]
+    [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("Sensitive")]
     public async Task<IActionResult> RegisterOrganization(OrganizationRegistrationViewModel model)
     {
         if (!ModelState.IsValid)
@@ -133,7 +138,7 @@ public sealed class AccountController(
             return View(model);
         }
 
-        dbContext.OrganizationProfiles.Add(new OrganizationProfile
+        var organizationProfile = new OrganizationProfile
         {
             Id = Guid.NewGuid(),
             UserId = user.Id,
@@ -148,7 +153,10 @@ public sealed class AccountController(
             VerificationStatus = OrganizationVerificationStatus.Pending,
             CreatedAtUtc = DateTime.UtcNow,
             UpdatedAtUtc = DateTime.UtcNow
-        });
+        };
+        dbContext.OrganizationProfiles.Add(organizationProfile);
+        audit.Add("OrganizationApplicationSubmitted", "OrganizationProfile", organizationProfile.Id,
+            "Organization application submitted for verification.", User);
         await dbContext.SaveChangesAsync();
         await transaction.CommitAsync();
 

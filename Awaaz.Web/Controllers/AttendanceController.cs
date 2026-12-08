@@ -41,6 +41,7 @@ public sealed class AttendanceController(ApplicationDbContext dbContext) : Contr
 
     [HttpPost]
     [ValidateAntiForgeryToken]
+    [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("Sensitive")]
     public async Task<IActionResult> CheckIn(Guid registrationId, CheckInViewModel model)
     {
         var userId = GetUserId();

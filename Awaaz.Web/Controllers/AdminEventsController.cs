@@ -10,16 +10,18 @@ using Microsoft.EntityFrameworkCore;
 namespace Awaaz.Web.Controllers;
 
 [Authorize(Roles = "Admin")]
-public sealed class AdminEventsController(ApplicationDbContext dbContext, INotificationService notifications) : Controller
+public sealed class AdminEventsController(ApplicationDbContext dbContext, INotificationService notifications, IAuditService audit) : Controller
 {
-    public async Task<IActionResult> Index(PlantationEventApprovalStatus? status = null)
+    public async Task<IActionResult> Index(PlantationEventApprovalStatus? status = null, int page = 1, int pageSize = 20)
     {
+        (page, pageSize) = PaginationRules.Normalize(page, pageSize);
         var query = dbContext.PlantationEvents.AsNoTracking().AsQueryable();
         if (status.HasValue)
         {
             query = query.Where(x => x.ApprovalStatus == status.Value);
         }
 
+        var totalCount = await query.CountAsync();
         var events = await query
             .OrderBy(x => x.StartAtUtc)
             .Select(x => new AdminEventItemViewModel
@@ -32,9 +34,9 @@ public sealed class AdminEventsController(ApplicationDbContext dbContext, INotif
                 RegistrationCount = x.Registrations.Count(r =>
                     r.RegistrationStatus != PlantationRegistrationStatus.Cancelled)
             })
-            .ToListAsync();
+            .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
 
-        return View(new AdminEventListViewModel { Status = status, Events = events });
+        return View(new AdminEventListViewModel { Status = status, Events = events, Page = page, PageSize = pageSize, TotalCount = totalCount });
     }
 
     public async Task<IActionResult> Details(Guid id)
@@ -86,6 +88,7 @@ public sealed class AdminEventsController(ApplicationDbContext dbContext, INotif
         item.ReviewedByUserId = GetCurrentUserId();
         item.ReviewedAtUtc = DateTime.UtcNow;
         item.UpdatedAtUtc = DateTime.UtcNow;
+        audit.Add("EventApproved", "PlantationEvent", item.Id, "Event approved by administrator.", User);
         await dbContext.SaveChangesAsync();
         await notifications.CreateAsync(item.OrganizationProfile.UserId, "PlantationEventApproved",
             "Plantation event approved", $"Your event \"{item.Title}\" was approved.",
@@ -121,6 +124,7 @@ public sealed class AdminEventsController(ApplicationDbContext dbContext, INotif
         item.ReviewedByUserId = GetCurrentUserId();
         item.ReviewedAtUtc = DateTime.UtcNow;
         item.UpdatedAtUtc = DateTime.UtcNow;
+        audit.Add("EventRejected", "PlantationEvent", item.Id, "Event rejected by administrator.", User);
         await dbContext.SaveChangesAsync();
         await notifications.CreateAsync(item.OrganizationProfile.UserId, "PlantationEventRejected",
             "Plantation event rejected", $"Your event \"{item.Title}\" was rejected: {item.ApprovalRemarks}",

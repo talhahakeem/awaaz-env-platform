@@ -5,6 +5,13 @@ namespace Awaaz.Web.Services;
 
 public static class WorkflowRules
 {
+    public static bool CanRegister(
+        PlantationRegistrationStatus? existingStatus,
+        int activeRegistrations,
+        int capacity) =>
+        (existingStatus is null or PlantationRegistrationStatus.Cancelled) &&
+        activeRegistrations < capacity;
+
     public static bool IsPublicEvent(PlantationEvent item, DateTime nowUtc) =>
         item.ApprovalStatus == PlantationEventApprovalStatus.Approved &&
         item.EndAtUtc > nowUtc;

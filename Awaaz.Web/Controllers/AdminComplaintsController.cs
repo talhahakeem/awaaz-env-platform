@@ -10,18 +10,20 @@ using Microsoft.EntityFrameworkCore;
 namespace Awaaz.Web.Controllers;
 
 [Authorize(Roles = "Admin")]
-public sealed class AdminComplaintsController(ApplicationDbContext db, Awaaz.Web.Services.IProtectedFileStorage storage, INotificationService notifications) : Controller
+public sealed class AdminComplaintsController(ApplicationDbContext db, Awaaz.Web.Services.IProtectedFileStorage storage, INotificationService notifications, IAuditService audit) : Controller
 {
-    public async Task<IActionResult> Index(ComplaintStatus? status = null)
+    public async Task<IActionResult> Index(ComplaintStatus? status = null, int page = 1, int pageSize = 20)
     {
+        (page, pageSize) = PaginationRules.Normalize(page, pageSize);
         var query = db.Complaints.AsNoTracking().AsQueryable();
         if (status.HasValue) query = query.Where(x => x.Status == status.Value);
+        var totalCount = await query.CountAsync();
         var items = await query.OrderByDescending(x => x.UpdatedAtUtc).Select(x => new AdminComplaintListItemViewModel {
             Id = x.Id, ComplaintReference = x.ComplaintReference,
             Source = x.SourceType == ComplaintSourceType.NoiseReport ? "Noise report" : "Plantation issue",
             ReporterName = x.ReporterUser.FullName, Status = x.Status, UpdatedAtUtc = x.UpdatedAtUtc
-        }).ToListAsync();
-        return View(new AdminComplaintListViewModel { Status = status, Complaints = items });
+        }).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
+        return View(new AdminComplaintListViewModel { Status = status, Complaints = items, Page = page, PageSize = pageSize, TotalCount = totalCount });
     }
 
     public async Task<IActionResult> Details(Guid id)
@@ -65,6 +67,10 @@ public sealed class AdminComplaintsController(ApplicationDbContext db, Awaaz.Web
             db.ComplaintReferrals.Add(new() { Id = Guid.NewGuid(), ComplaintId = complaint.Id, ReferralName = model.ReferralAuthority!.Trim(),
                 ReferralReference = model.ReferralReferenceInput?.Trim(), ReferralNotes = model.ReferralNotesInput?.Trim() ?? string.Empty,
                 ReferredByUserId = actor, ReferredAtUtc = DateTime.UtcNow });
+        audit.Add(previousStatus == complaint.Status ? "ComplaintReviewUpdated" : "ComplaintStatusChanged",
+            "Complaint", complaint.Id, model.NewStatus == ComplaintStatus.Forwarded
+                ? "Complaint status updated and referral recorded."
+                : $"Complaint status changed from {previousStatus} to {model.NewStatus}.", User);
         await db.SaveChangesAsync();
         if (previousStatus != complaint.Status)
         {

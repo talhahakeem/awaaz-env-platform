@@ -13,8 +13,10 @@ namespace Awaaz.Web.Controllers;
 public sealed class EvidenceController(
     ApplicationDbContext dbContext,
     IProtectedFileStorage storage,
-    INotificationService notifications) : Controller
+    INotificationService notifications,
+    ILogger<EvidenceController> logger) : Controller
 {
+    private const long MultipartLimit = 52_559_872;
     [Authorize(Roles = "Volunteer")]
     [HttpGet]
     public async Task<IActionResult> Upload(Guid registrationId)
@@ -26,6 +28,9 @@ public sealed class EvidenceController(
     [Authorize(Roles = "Volunteer")]
     [HttpPost]
     [ValidateAntiForgeryToken]
+    [RequestSizeLimit(MultipartLimit)]
+    [RequestFormLimits(MultipartBodyLengthLimit = MultipartLimit)]
+    [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("Sensitive")]
     public async Task<IActionResult> Upload(Guid registrationId, EvidenceUploadViewModel model)
     {
         var registration = await dbContext.PlantationRegistrations
@@ -44,11 +49,13 @@ public sealed class EvidenceController(
             return View(await GetVolunteerRegistrationAsync(registrationId));
         }
 
+        string? uploadedKey = null;
         try
         {
             await using var stream = model.Photo.OpenReadStream();
             var stored = await storage.SaveImageAsync(
                 stream, model.Photo.FileName, model.Photo.ContentType, model.Photo.Length, HttpContext.RequestAborted);
+            uploadedKey = stored.StorageKey;
             dbContext.EvidenceSubmissions.Add(new EvidenceSubmission
             {
                 Id = Guid.NewGuid(),
@@ -61,10 +68,12 @@ public sealed class EvidenceController(
                 EvidenceStatus = EvidenceStatus.Pending,
                 SubmittedAtUtc = DateTime.UtcNow
             });
-            await dbContext.SaveChangesAsync();
+            await ProtectedUploadCleanup.PersistWithCompensationAsync(storage, uploadedKey,
+                () => dbContext.SaveChangesAsync(HttpContext.RequestAborted), logger, CancellationToken.None);
         }
         catch (InvalidDataException ex)
         {
+            await ProtectedUploadCleanup.DeleteAfterFailureAsync(storage, uploadedKey, logger, CancellationToken.None);
             ModelState.AddModelError(nameof(model.Photo), ex.Message);
             return View(await GetVolunteerRegistrationAsync(registrationId));
         }

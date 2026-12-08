@@ -98,6 +98,10 @@ public sealed class AdminComplaintListViewModel
 {
     public ComplaintStatus? Status { get; init; }
     public IReadOnlyList<AdminComplaintListItemViewModel> Complaints { get; init; } = [];
+    public int Page { get; init; } = 1;
+    public int PageSize { get; init; } = 20;
+    public int TotalCount { get; init; }
+    public int TotalPages => Math.Max(1, (int)Math.Ceiling(TotalCount / (double)PageSize));
 }
 
 public sealed class AdminComplaintReviewViewModel

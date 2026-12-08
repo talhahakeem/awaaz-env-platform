@@ -12,17 +12,20 @@ namespace Awaaz.Web.Controllers;
 [Authorize(Roles = "Organization")]
 public sealed class OrganizationEventsController(ApplicationDbContext dbContext) : Controller
 {
-    public async Task<IActionResult> Index()
+    public async Task<IActionResult> Index(int page = 1, int pageSize = 20)
     {
+        (page, pageSize) = PaginationRules.Normalize(page, pageSize);
         var profile = await GetApprovedProfileAsync();
         if (profile is null)
         {
             return View(new OrganizationEventListViewModel());
         }
 
-        var events = await dbContext.PlantationEvents
+        var query = dbContext.PlantationEvents
             .AsNoTracking()
-            .Where(x => x.OrganizationProfileId == profile.Id)
+            .Where(x => x.OrganizationProfileId == profile.Id);
+        var totalCount = await query.CountAsync();
+        var events = await query
             .OrderByDescending(x => x.CreatedAtUtc)
             .Select(x => new OrganizationEventManagementItemViewModel
             {
@@ -35,9 +38,9 @@ public sealed class OrganizationEventsController(ApplicationDbContext dbContext)
                 ActiveRegistrationCount = x.Registrations.Count(r =>
                     r.RegistrationStatus != PlantationRegistrationStatus.Cancelled)
             })
-            .ToListAsync();
+            .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
 
-        return View(new OrganizationEventListViewModel { Events = events });
+        return View(new OrganizationEventListViewModel { Events = events, Page = page, PageSize = pageSize, TotalCount = totalCount });
     }
 
     public async Task<IActionResult> Create()

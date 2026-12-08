@@ -2,7 +2,9 @@ using Awaaz.Web.Models.Entities;
 using Awaaz.Web.Models.Enums;
 using Awaaz.Web.Services;
 using Awaaz.Web.Data;
+using Awaaz.Web.Models.ViewModels;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace Awaaz.Web.Tests;
@@ -31,6 +33,36 @@ public sealed class WorkflowRulesTests
         var item = new PlantationEvent { Capacity = 2 };
         Assert.True(WorkflowRules.HasRegistrationCapacity(item, 1));
         Assert.False(WorkflowRules.HasRegistrationCapacity(item, 2));
+    }
+
+    [Fact]
+    public void RegistrationRuleRejectsDuplicatesAndAllowsCancelledReRegistration()
+    {
+        Assert.False(WorkflowRules.CanRegister(PlantationRegistrationStatus.Registered, 1, 2));
+        Assert.True(WorkflowRules.CanRegister(PlantationRegistrationStatus.Cancelled, 1, 2));
+        Assert.True(WorkflowRules.CanRegister(null, 1, 2));
+        Assert.False(WorkflowRules.CanRegister(null, 2, 2));
+    }
+
+    [Fact]
+    public void PaginationClampsInvalidAndOversizedRequests()
+    {
+        Assert.Equal((1, 1), PaginationRules.Normalize(0, 0));
+        Assert.Equal((3, 100), PaginationRules.Normalize(3, 500));
+    }
+
+    [Fact]
+    public async Task FailedUploadCanBeCompensatedByDeletingStoredObject()
+    {
+        var storage = new RecordingStorage();
+        storage.Keys.Add("failed-write.png");
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            ProtectedUploadCleanup.PersistWithCompensationAsync(storage, "failed-write.png",
+                () => throw new InvalidOperationException("simulated persistence failure"),
+                NullLogger.Instance, CancellationToken.None));
+
+        Assert.DoesNotContain("failed-write.png", storage.Keys);
     }
 
     [Fact]
@@ -124,4 +156,14 @@ public sealed class WorkflowRulesTests
         Assert.True(await db.PlantationRegistrations.AnyAsync(
             x => x.PlantationEventId == eventId && x.VolunteerUserId == volunteerId));
     }
+}
+
+internal sealed class RecordingStorage : IProtectedFileStorage
+{
+    public HashSet<string> Keys { get; } = [];
+    public Task<StoredFile> SaveAsync(Stream content, string storageExtension, string originalFileName, string contentType, long length, CancellationToken cancellationToken) => throw new NotImplementedException();
+    public Task<StoredFile> SaveImageAsync(Stream content, string originalFileName, string contentType, long length, CancellationToken cancellationToken) => throw new NotImplementedException();
+    public Task<Stream?> OpenReadAsync(string storageKey, CancellationToken cancellationToken) => Task.FromResult<Stream?>(null);
+    public Task<bool> ExistsAsync(string storageKey, CancellationToken cancellationToken) => Task.FromResult(Keys.Contains(storageKey));
+    public Task<bool> DeleteAsync(string storageKey, CancellationToken cancellationToken) => Task.FromResult(Keys.Remove(storageKey));
 }

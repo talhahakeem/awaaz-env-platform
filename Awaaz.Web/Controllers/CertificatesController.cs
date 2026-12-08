@@ -14,7 +14,9 @@ public sealed class CertificatesController(
     ApplicationDbContext dbContext,
     CertificatePdfService pdfService,
     IProtectedFileStorage storage,
-    INotificationService notifications) : Controller
+    INotificationService notifications,
+    IAuditService audit,
+    ILogger<CertificatesController> logger) : Controller
 {
     [Authorize(Roles = "Volunteer")]
     public async Task<IActionResult> Index()
@@ -38,6 +40,7 @@ public sealed class CertificatesController(
     [Authorize(Roles = "Volunteer")]
     [HttpPost]
     [ValidateAntiForgeryToken]
+    [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("Sensitive")]
     public async Task<IActionResult> Generate(Guid registrationId)
     {
         var userId = GetUserId();
@@ -96,7 +99,10 @@ public sealed class CertificatesController(
             IssuedByUserId = userId
         };
         dbContext.Certificates.Add(certificate);
-        await dbContext.SaveChangesAsync();
+        audit.Add("CertificateIssued", "Certificate", certificate.Id,
+            "Participation certificate issued after eligibility checks.", User);
+        await ProtectedUploadCleanup.PersistWithCompensationAsync(storage, stored.StorageKey,
+            () => dbContext.SaveChangesAsync(HttpContext.RequestAborted), logger, CancellationToken.None);
         await transaction.CommitAsync();
         await notifications.CreateAsync(userId, "CertificateIssued",
             "Certificate issued",
@@ -148,6 +154,7 @@ public sealed class CertificatesController(
     }
 
     [AllowAnonymous]
+    [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("Sensitive")]
     public async Task<IActionResult> Verify(string? certificateNumber)
     {
         var normalizedNumber = certificateNumber?.Trim().ToUpperInvariant();

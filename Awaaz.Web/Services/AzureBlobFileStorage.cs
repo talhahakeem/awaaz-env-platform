@@ -105,6 +105,18 @@ public sealed class AzureBlobFileStorage : IProtectedFileStorage
         await container.SetAccessPolicyAsync(PublicAccessType.None, cancellationToken: cancellationToken);
     }
 
+    public async Task<bool> CheckHealthAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return (await container.ExistsAsync(cancellationToken)).Value;
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            return false;
+        }
+    }
+
     private static void ValidateGeneralFile(string extension, long length)
     {
         if (length <= 0 || length > MaximumFileSize || string.IsNullOrWhiteSpace(extension) ||

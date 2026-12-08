@@ -1,7 +1,9 @@
 using System.Security.Claims;
 using Awaaz.Web.Data;
 using Awaaz.Web.Models.Enums;
+using Awaaz.Web.Models.Entities;
 using Awaaz.Web.Models.ViewModels;
+using Awaaz.Web.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -9,7 +11,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Awaaz.Web.Controllers;
 
 [Authorize]
-public sealed class DashboardController(ApplicationDbContext dbContext) : Controller
+public sealed class DashboardController(ApplicationDbContext dbContext, IAuditService audit) : Controller
 {
     [Authorize(Roles = "Admin")]
     public async Task<IActionResult> Admin()
@@ -74,6 +76,7 @@ public sealed class DashboardController(ApplicationDbContext dbContext) : Contro
                 .Take(5)
                 .Select(x => new PendingOrganizationViewModel
                 {
+                    Id = x.Id,
                     OrganizationName = x.OrganizationName,
                     ContactEmail = x.ContactEmail,
                     CreatedAtUtc = x.CreatedAtUtc
@@ -97,20 +100,70 @@ public sealed class DashboardController(ApplicationDbContext dbContext) : Contro
     }
 
     [Authorize(Roles = "Admin")]
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> ReviewOrganization(Guid id, OrganizationVerificationStatus status, string? remarks)
+    {
+        if (status is not OrganizationVerificationStatus.Approved and not OrganizationVerificationStatus.Rejected)
+        {
+            TempData["ErrorMessage"] = "Choose approve or reject for this organization application.";
+            return RedirectToAction(nameof(Admin));
+        }
+
+        var profile = await dbContext.OrganizationProfiles.SingleOrDefaultAsync(x => x.Id == id);
+        if (profile is null) return NotFound();
+        if (profile.VerificationStatus != OrganizationVerificationStatus.Pending)
+        {
+            TempData["ErrorMessage"] = "This organization application has already been reviewed.";
+            return RedirectToAction(nameof(Admin));
+        }
+
+        if (status == OrganizationVerificationStatus.Rejected && string.IsNullOrWhiteSpace(remarks))
+        {
+            TempData["ErrorMessage"] = "A reason is required when rejecting an organization application.";
+            return RedirectToAction(nameof(Admin));
+        }
+
+        var actorId = GetCurrentUserId();
+        profile.VerificationStatus = status;
+        profile.VerificationRemarks = string.IsNullOrWhiteSpace(remarks) ? null : remarks.Trim();
+        profile.VerifiedByUserId = actorId;
+        profile.VerifiedAtUtc = DateTime.UtcNow;
+        profile.UpdatedAtUtc = DateTime.UtcNow;
+        audit.Add(status == OrganizationVerificationStatus.Approved ? "OrganizationApproved" : "OrganizationRejected",
+            "OrganizationProfile", profile.Id,
+            status == OrganizationVerificationStatus.Approved
+                ? "Organization application approved."
+                : "Organization application rejected.", User);
+        await dbContext.SaveChangesAsync(HttpContext.RequestAborted);
+        TempData["StatusMessage"] = status == OrganizationVerificationStatus.Approved
+            ? "Organization application approved."
+            : "Organization application rejected.";
+        return RedirectToAction(nameof(Admin));
+    }
+
+    [Authorize(Roles = "Admin")]
     public async Task<IActionResult> MapOverview()
     {
         var events = await dbContext.PlantationEvents.AsNoTracking()
-            .Where(x => x.ApprovalStatus == PlantationEventApprovalStatus.Approved)
+            .Where(x => x.ApprovalStatus == PlantationEventApprovalStatus.Approved &&
+                        x.Latitude >= -90 && x.Latitude <= 90 && x.Longitude >= -180 && x.Longitude <= 180 &&
+                        (x.Latitude != 0 || x.Longitude != 0))
             .Select(x => new { x.Title, x.OrganizationProfile.OrganizationName, x.StartAtUtc, x.Latitude, x.Longitude, x.Id })
+            .OrderByDescending(x => x.StartAtUtc).Take(500)
             .ToListAsync();
         var noise = await dbContext.NoiseReports.AsNoTracking()
-            .Where(x => x.Latitude != 0 || x.Longitude != 0)
+            .Where(x => x.Latitude >= -90 && x.Latitude <= 90 && x.Longitude >= -180 && x.Longitude <= 180 &&
+                        (x.Latitude != 0 || x.Longitude != 0))
             .Select(x => new { x.NoiseCategory.Name, x.CreatedAtUtc, x.Latitude, x.Longitude, ComplaintId = x.Complaint == null ? (Guid?)null : x.Complaint.Id })
+            .OrderByDescending(x => x.CreatedAtUtc).Take(500)
             .ToListAsync();
         var issues = await dbContext.PlantationIssues.AsNoTracking()
             .Where(x => x.Latitude.HasValue && x.Longitude.HasValue &&
+                        x.Latitude >= -90 && x.Latitude <= 90 && x.Longitude >= -180 && x.Longitude <= 180 &&
                         (x.Latitude.Value != 0 || x.Longitude.Value != 0))
             .Select(x => new { x.Title, x.CreatedAtUtc, Latitude = x.Latitude!.Value, Longitude = x.Longitude!.Value, ComplaintId = x.Complaint == null ? (Guid?)null : x.Complaint.Id })
+            .OrderByDescending(x => x.CreatedAtUtc).Take(500)
             .ToListAsync();
 
         static bool Valid(decimal latitude, decimal longitude) =>

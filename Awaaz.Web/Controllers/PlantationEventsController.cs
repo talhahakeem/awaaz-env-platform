@@ -7,19 +7,23 @@ using Awaaz.Web.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Data.SqlClient;
 
 namespace Awaaz.Web.Controllers;
 
 public sealed class PlantationEventsController(ApplicationDbContext dbContext, INotificationService notifications) : Controller
 {
     [AllowAnonymous]
-    public async Task<IActionResult> Index()
+    public async Task<IActionResult> Index(int page = 1, int pageSize = 12)
     {
+        (page, pageSize) = PaginationRules.Normalize(page, pageSize);
         var now = DateTime.UtcNow;
-        var events = await dbContext.PlantationEvents
+        var query = dbContext.PlantationEvents
             .AsNoTracking()
             .Where(x => x.ApprovalStatus == PlantationEventApprovalStatus.Approved &&
-                        x.EndAtUtc > now)
+                        x.EndAtUtc > now);
+        var totalCount = await query.CountAsync();
+        var events = await query
             .OrderBy(x => x.StartAtUtc)
             .Select(x => new EventDetailsViewModel
             {
@@ -37,9 +41,9 @@ public sealed class PlantationEventsController(ApplicationDbContext dbContext, I
                 ActiveRegistrationCount = x.Registrations.Count(r =>
                     r.RegistrationStatus != PlantationRegistrationStatus.Cancelled)
             })
-            .ToListAsync();
+            .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
 
-        return View(events);
+        return View(new PagedList<EventDetailsViewModel> { Items = events, Page = page, PageSize = pageSize, TotalCount = totalCount });
     }
 
     [AllowAnonymous]
@@ -52,6 +56,7 @@ public sealed class PlantationEventsController(ApplicationDbContext dbContext, I
     [Authorize(Roles = "Volunteer")]
     [HttpPost]
     [ValidateAntiForgeryToken]
+    [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("Sensitive")]
     public async Task<IActionResult> Register(Guid id)
     {
         var userId = GetCurrentUserId();
@@ -84,7 +89,7 @@ public sealed class PlantationEventsController(ApplicationDbContext dbContext, I
         var activeCount = await dbContext.PlantationRegistrations
             .CountAsync(x => x.PlantationEventId == id &&
                              x.RegistrationStatus != PlantationRegistrationStatus.Cancelled);
-        if (activeCount >= plantationEvent.Capacity)
+        if (!WorkflowRules.CanRegister(existing?.RegistrationStatus, activeCount, plantationEvent.Capacity))
         {
             TempData["ErrorMessage"] = "This event has reached its volunteer capacity.";
             return RedirectToAction(nameof(Details), new { id });
@@ -108,7 +113,17 @@ public sealed class PlantationEventsController(ApplicationDbContext dbContext, I
             existing.CancelledAtUtc = null;
         }
 
-        await dbContext.SaveChangesAsync();
+        try
+        {
+            await dbContext.SaveChangesAsync(HttpContext.RequestAborted);
+        }
+        catch (DbUpdateException exception) when
+            (exception.GetBaseException() is SqlException { Number: 1205 or 2601 or 2627 })
+        {
+            await transaction.RollbackAsync(CancellationToken.None);
+            TempData["ErrorMessage"] = "Another registration used the last place, or your registration was recorded already. Please refresh and check event availability.";
+            return RedirectToAction(nameof(Details), new { id });
+        }
         await transaction.CommitAsync();
         await notifications.CreateAsync(userId, "PlantationRegistrationCompleted",
             "Event registration completed", $"You are registered for \"{plantationEvent.Title}\".",

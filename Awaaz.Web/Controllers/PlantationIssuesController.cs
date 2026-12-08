@@ -11,8 +11,9 @@ using Microsoft.EntityFrameworkCore;
 namespace Awaaz.Web.Controllers;
 
 [Authorize(Roles = "Volunteer")]
-public sealed class PlantationIssuesController(ApplicationDbContext db, IProtectedFileStorage storage) : Controller
+public sealed class PlantationIssuesController(ApplicationDbContext db, IProtectedFileStorage storage, ILogger<PlantationIssuesController> logger) : Controller
 {
+    private const long MultipartLimit = 52_559_872;
     private static readonly string[] Categories =
     [
         "Neglected or dying plants", "Illegal tree cutting",
@@ -22,7 +23,7 @@ public sealed class PlantationIssuesController(ApplicationDbContext db, IProtect
     [HttpGet]
     public IActionResult Create() { ViewData["Categories"] = Categories; return View(new PlantationIssueInputViewModel()); }
 
-    [HttpPost, ValidateAntiForgeryToken]
+    [HttpPost, ValidateAntiForgeryToken, RequestSizeLimit(MultipartLimit), RequestFormLimits(MultipartBodyLengthLimit = MultipartLimit), Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("Sensitive")]
     public async Task<IActionResult> Create(PlantationIssueInputViewModel model)
     {
         if (!Categories.Contains(model.Title, StringComparer.Ordinal)) ModelState.AddModelError(nameof(model.Title), "Select a valid issue category.");
@@ -39,7 +40,6 @@ public sealed class PlantationIssuesController(ApplicationDbContext db, IProtect
             catch (InvalidDataException ex) { ModelState.AddModelError(nameof(model.Photo), ex.Message); ViewData["Categories"] = Categories; return View(model); }
         }
         var userId = GetUserId();
-        await using var tx = await db.Database.BeginTransactionAsync();
         var issue = new PlantationIssue { Id = Guid.NewGuid(), ReporterUserId = userId, Title = model.Title,
             Description = model.Description.Trim(), Latitude = model.Latitude, Longitude = model.Longitude,
             LocationDescription = model.LocationDescription.Trim(), EvidenceStorageKey = key,
@@ -49,18 +49,21 @@ public sealed class PlantationIssuesController(ApplicationDbContext db, IProtect
         var complaint = NoiseReportsController.NewComplaint(userId, ComplaintSourceType.PlantationIssue, issueId: issue.Id);
         db.Complaints.Add(complaint);
         db.ComplaintHistories.Add(NoiseReportsController.NewHistory(complaint, userId));
-        await db.SaveChangesAsync(); await tx.CommitAsync();
+        await ProtectedUploadCleanup.PersistWithCompensationAsync(storage, key,
+            () => db.SaveChangesAsync(HttpContext.RequestAborted), logger, CancellationToken.None);
         TempData["StatusMessage"] = "Plantation issue submitted for administrative review.";
         return RedirectToAction(nameof(Details), new { id = issue.Id });
     }
 
-    public async Task<IActionResult> Index()
+    public async Task<IActionResult> Index(int page = 1, int pageSize = 20)
     {
-        var items = await db.PlantationIssues.AsNoTracking().Where(x => x.ReporterUserId == GetUserId())
-            .OrderByDescending(x => x.CreatedAtUtc).Select(x => new ReportListItemViewModel {
+        (page, pageSize) = PaginationRules.Normalize(page, pageSize);
+        var query = db.PlantationIssues.AsNoTracking().Where(x => x.ReporterUserId == GetUserId());
+        var totalCount = await query.CountAsync();
+        var items = await query.OrderByDescending(x => x.CreatedAtUtc).Select(x => new ReportListItemViewModel {
                 Id = x.Id, Title = x.Title, Category = x.Title, ComplaintStatus = x.Complaint == null ? null : x.Complaint.Status, CreatedAtUtc = x.CreatedAtUtc
-            }).ToListAsync();
-        return View(items);
+            }).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
+        return View(new PagedList<ReportListItemViewModel> { Items = items, Page = page, PageSize = pageSize, TotalCount = totalCount });
     }
 
     public async Task<IActionResult> Details(Guid id)

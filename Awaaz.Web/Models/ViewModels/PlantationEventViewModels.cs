@@ -57,6 +57,10 @@ public sealed class PlantationEventInputViewModel : IValidatableObject
 public sealed class OrganizationEventListViewModel
 {
     public IReadOnlyList<OrganizationEventManagementItemViewModel> Events { get; init; } = [];
+    public int Page { get; init; } = 1;
+    public int PageSize { get; init; } = 20;
+    public int TotalCount { get; init; }
+    public int TotalPages => Math.Max(1, (int)Math.Ceiling(TotalCount / (double)PageSize));
 }
 
 public sealed class OrganizationEventManagementItemViewModel
@@ -109,6 +113,10 @@ public sealed class AdminEventListViewModel
 {
     public PlantationEventApprovalStatus? Status { get; init; }
     public IReadOnlyList<AdminEventItemViewModel> Events { get; init; } = [];
+    public int Page { get; init; } = 1;
+    public int PageSize { get; init; } = 20;
+    public int TotalCount { get; init; }
+    public int TotalPages => Math.Max(1, (int)Math.Ceiling(TotalCount / (double)PageSize));
 }
 
 public sealed class AdminEventItemViewModel

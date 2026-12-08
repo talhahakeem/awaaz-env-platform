@@ -41,6 +41,7 @@ public sealed class RecentComplaintViewModel
 
 public sealed class PendingOrganizationViewModel
 {
+    public Guid Id { get; init; }
     public string OrganizationName { get; init; } = string.Empty;
     public string ContactEmail { get; init; } = string.Empty;
     public DateTime CreatedAtUtc { get; init; }

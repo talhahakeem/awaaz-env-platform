@@ -7,6 +7,7 @@ using Awaaz.Web.Services;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using System.Threading.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -26,6 +27,26 @@ if (keyVaultEnabled)
 
 // Add services to the container.
 builder.Services.AddControllersWithViews();
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.OnRejected = async (context, cancellationToken) =>
+    {
+        context.HttpContext.Response.ContentType = "text/plain; charset=utf-8";
+        await context.HttpContext.Response.WriteAsync(
+            "Too many requests. Please wait a moment and try again.", cancellationToken);
+    };
+    options.AddPolicy("Sensitive", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 12,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0,
+            AutoReplenishment = true
+        }));
+});
 
 var applicationInsightsEnabled = builder.Configuration.GetValue<bool>(
     "Monitoring:ApplicationInsights:Enabled");
@@ -144,6 +165,7 @@ else
     builder.Services.AddSingleton<IProtectedFileStorage, LocalProtectedFileStorage>();
 }
 builder.Services.AddScoped<INotificationService, NotificationService>();
+builder.Services.AddScoped<IAuditService, AuditService>();
 builder.Services.AddSingleton<CertificatePdfService>();
 QuestPDF.Settings.License = QuestPDF.Infrastructure.LicenseType.Community;
 
@@ -151,9 +173,12 @@ var app = builder.Build();
 
 await using (var scope = app.Services.CreateAsyncScope())
 {
-    var identityInitialization = scope.ServiceProvider
-        .GetRequiredService<IdentityInitializationService>();
-    await identityInitialization.InitializeAsync();
+    if (!app.Environment.IsEnvironment("Testing"))
+    {
+        var identityInitialization = scope.ServiceProvider
+            .GetRequiredService<IdentityInitializationService>();
+        await identityInitialization.InitializeAsync();
+    }
 
     if (app.Environment.IsDevelopment() &&
         builder.Configuration.GetValue<bool>("AwaazDemo:Enabled"))
@@ -162,7 +187,8 @@ await using (var scope = app.Services.CreateAsyncScope())
             .SeedAsync();
     }
 
-    if (storageProvider.Equals("AzureBlob", StringComparison.OrdinalIgnoreCase))
+    if (!app.Environment.IsEnvironment("Testing") &&
+        storageProvider.Equals("AzureBlob", StringComparison.OrdinalIgnoreCase))
     {
         await scope.ServiceProvider
             .GetRequiredService<AzureBlobFileStorage>()
@@ -180,6 +206,7 @@ if (!app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 app.UseRouting();
+app.UseRateLimiter();
 
 app.UseAuthentication();
 app.UseAuthorization();
@@ -191,5 +218,33 @@ app.MapControllerRoute(
     pattern: "{controller=Home}/{action=Index}/{id?}")
     .WithStaticAssets();
 
+app.MapGet("/health/live", () => Results.Ok(new { status = "Healthy" })).AllowAnonymous();
+app.MapGet("/health/ready", async (ApplicationDbContext db, IServiceProvider services, HttpContext httpContext) =>
+{
+    using var timeout = CancellationTokenSource.CreateLinkedTokenSource(httpContext.RequestAborted);
+    timeout.CancelAfter(TimeSpan.FromSeconds(3));
+    try
+    {
+        if (!await db.Database.CanConnectAsync(timeout.Token))
+            return Results.Json(new { status = "Unavailable" }, statusCode: StatusCodes.Status503ServiceUnavailable);
+
+        var blob = services.GetService<AzureBlobFileStorage>();
+        if (blob is not null && !await blob.CheckHealthAsync(timeout.Token))
+            return Results.Json(new { status = "Unavailable" }, statusCode: StatusCodes.Status503ServiceUnavailable);
+
+        return Results.Ok(new { status = "Ready" });
+    }
+    catch (Exception exception) when (exception is not OperationCanceledException)
+    {
+        return Results.Json(new { status = "Unavailable" }, statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+    catch (OperationCanceledException)
+    {
+        return Results.Json(new { status = "Unavailable" }, statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+}).AllowAnonymous();
+
 
 app.Run();
+
+public partial class Program;

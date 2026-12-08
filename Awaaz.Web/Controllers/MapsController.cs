@@ -10,14 +10,20 @@ namespace Awaaz.Web.Controllers;
 public sealed class MapsController(ApplicationDbContext db) : Controller
 {
     [AllowAnonymous]
-    public async Task<IActionResult> Events()
+    public async Task<IActionResult> Events(int page = 1, int pageSize = 200)
     {
+        page = Math.Clamp(page, 1, 1_000_000);
+        pageSize = Math.Clamp(pageSize, 1, 500);
         var now = DateTime.UtcNow;
         var events = await db.PlantationEvents.AsNoTracking()
-            .Where(x => x.ApprovalStatus == PlantationEventApprovalStatus.Approved && x.EndAtUtc > now)
+            .Where(x => x.ApprovalStatus == PlantationEventApprovalStatus.Approved && x.EndAtUtc > now &&
+                x.Latitude >= -90 && x.Latitude <= 90 && x.Longitude >= -180 && x.Longitude <= 180 &&
+                (x.Latitude != 0 || x.Longitude != 0))
             .Select(x => new { x.Title, x.StartAtUtc, x.Latitude, x.Longitude, x.OrganizationProfile.OrganizationName, x.Id })
+            .OrderBy(x => x.StartAtUtc)
+            .Skip((page - 1) * pageSize).Take(pageSize)
             .ToListAsync();
-        return Json(events.Where(x => ValidCoordinates(x.Latitude, x.Longitude)).Select(x => new MapMarkerViewModel
+        return Json(events.Select(x => new MapMarkerViewModel
         {
             Type = "Plantation event",
             Title = x.Title,
@@ -41,9 +47,12 @@ public sealed class MapsController(ApplicationDbContext db) : Controller
     }
 
     [Authorize(Roles = "Admin")]
-    public async Task<IActionResult> NoiseMarkers(ComplaintStatus? status = null, Guid? categoryId = null)
+    public async Task<IActionResult> NoiseMarkers(ComplaintStatus? status = null, Guid? categoryId = null, int page = 1, int pageSize = 200)
     {
-        var query = db.NoiseReports.AsNoTracking().Where(x => x.Latitude != 0 || x.Longitude != 0);
+        page = Math.Clamp(page, 1, 1_000_000);
+        pageSize = Math.Clamp(pageSize, 1, 500);
+        var query = db.NoiseReports.AsNoTracking().Where(x => x.Latitude >= -90 && x.Latitude <= 90 &&
+            x.Longitude >= -180 && x.Longitude <= 180 && (x.Latitude != 0 || x.Longitude != 0));
         if (status.HasValue) query = query.Where(x => x.Complaint != null && x.Complaint.Status == status.Value);
         if (categoryId.HasValue) query = query.Where(x => x.NoiseCategoryId == categoryId.Value);
         var reports = await query.Select(x => new
@@ -55,8 +64,8 @@ public sealed class MapsController(ApplicationDbContext db) : Controller
             x.CreatedAtUtc,
             ComplaintId = x.Complaint == null ? (Guid?)null : x.Complaint.Id,
             ComplaintStatus = x.Complaint == null ? (ComplaintStatus?)null : x.Complaint.Status
-        }).ToListAsync();
-        return Json(reports.Where(x => ValidCoordinates(x.Latitude, x.Longitude)).Select(x => new MapMarkerViewModel
+        }).OrderByDescending(x => x.CreatedAtUtc).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
+        return Json(reports.Select(x => new MapMarkerViewModel
         {
             Type = "Noise report",
             Title = x.Category,
@@ -76,10 +85,13 @@ public sealed class MapsController(ApplicationDbContext db) : Controller
     }
 
     [Authorize(Roles = "Admin")]
-    public async Task<IActionResult> PlantationIssueMarkers(string? category = null, ComplaintStatus? status = null)
+    public async Task<IActionResult> PlantationIssueMarkers(string? category = null, ComplaintStatus? status = null, int page = 1, int pageSize = 200)
     {
+        page = Math.Clamp(page, 1, 1_000_000);
+        pageSize = Math.Clamp(pageSize, 1, 500);
         var query = db.PlantationIssues.AsNoTracking()
             .Where(x => x.Latitude.HasValue && x.Longitude.HasValue && (x.Latitude.Value != 0 || x.Longitude.Value != 0));
+        query = query.Where(x => x.Latitude >= -90 && x.Latitude <= 90 && x.Longitude >= -180 && x.Longitude <= 180);
         if (!string.IsNullOrWhiteSpace(category)) query = query.Where(x => x.Title == category);
         if (status.HasValue) query = query.Where(x => x.Complaint != null && x.Complaint.Status == status.Value);
         var issues = await query.Select(x => new
@@ -91,8 +103,8 @@ public sealed class MapsController(ApplicationDbContext db) : Controller
             x.CreatedAtUtc,
             ComplaintId = x.Complaint == null ? (Guid?)null : x.Complaint.Id,
             ComplaintStatus = x.Complaint == null ? (ComplaintStatus?)null : x.Complaint.Status
-        }).ToListAsync();
-        return Json(issues.Where(x => ValidCoordinates(x.Latitude, x.Longitude)).Select(x => new MapMarkerViewModel
+        }).OrderByDescending(x => x.CreatedAtUtc).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
+        return Json(issues.Select(x => new MapMarkerViewModel
         {
             Type = "Plantation issue",
             Title = x.Title,
