@@ -1,0 +1,15 @@
+@model EvidenceReviewViewModel
+@{
+    ViewData["Title"] = "Review evidence";
+}
+<h1>Review evidence</h1>
+<dl class="row"><dt class="col-sm-3">Event</dt><dd class="col-sm-9">@Model.EventTitle</dd><dt class="col-sm-3">Volunteer</dt><dd class="col-sm-9">@Model.VolunteerName</dd><dt class="col-sm-3">File</dt><dd class="col-sm-9">@Model.OriginalFileName (@(Model.FileSizeBytes / 1024) KB)</dd></dl>
+<a class="btn btn-outline-primary mb-3" asp-action="Download" asp-route-id="@Model.Id">Open private image</a>
+<form asp-action="Review" asp-route-id="@Model.Id" method="post">
+    <input asp-for="Id" type="hidden" />
+    <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+    <div class="mb-3"><label asp-for="ReviewRemarks" class="form-label"></label><textarea asp-for="ReviewRemarks" class="form-control" rows="3"></textarea><span asp-validation-for="ReviewRemarks" class="text-danger"></span></div>
+    <button class="btn btn-success" name="Status" value="Accepted" type="submit">Accept evidence</button>
+    <button class="btn btn-danger" name="Status" value="Rejected" type="submit">Reject evidence</button>
+</form>
+@section Scripts { <partial name="_ValidationScriptsPartial" /> }

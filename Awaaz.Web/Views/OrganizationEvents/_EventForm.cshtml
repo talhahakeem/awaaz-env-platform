@@ -1,0 +1,11 @@
+@model PlantationEventInputViewModel
+<form asp-action="@(Model.Id == Guid.Empty ? "Create" : "Edit")" asp-route-id="@(Model.Id == Guid.Empty ? null : Model.Id)" method="post">
+    <input asp-for="Id" type="hidden" />
+    <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+    <div class="mb-3"><label asp-for="Title" class="form-label"></label><input asp-for="Title" class="form-control" /><span asp-validation-for="Title" class="text-danger"></span></div>
+    <div class="mb-3"><label asp-for="Description" class="form-label"></label><textarea asp-for="Description" rows="4" class="form-control"></textarea><span asp-validation-for="Description" class="text-danger"></span></div>
+    <div class="row"><div class="col-md-6 mb-3"><label asp-for="StartAtUtc" class="form-label"></label><input asp-for="StartAtUtc" type="datetime-local" class="form-control" /><span asp-validation-for="StartAtUtc" class="text-danger"></span></div><div class="col-md-6 mb-3"><label asp-for="EndAtUtc" class="form-label"></label><input asp-for="EndAtUtc" type="datetime-local" class="form-control" /><span asp-validation-for="EndAtUtc" class="text-danger"></span></div></div>
+    <div class="mb-3"><label asp-for="LocationDescription" class="form-label"></label><textarea asp-for="LocationDescription" rows="2" class="form-control"></textarea><span asp-validation-for="LocationDescription" class="text-danger"></span></div>
+    <div class="row"><div class="col-md-4 mb-3"><label asp-for="Latitude" class="form-label"></label><input asp-for="Latitude" class="form-control" step="0.000001" /><span asp-validation-for="Latitude" class="text-danger"></span></div><div class="col-md-4 mb-3"><label asp-for="Longitude" class="form-label"></label><input asp-for="Longitude" class="form-control" step="0.000001" /><span asp-validation-for="Longitude" class="text-danger"></span></div><div class="col-md-4 mb-3"><label asp-for="Capacity" class="form-label"></label><input asp-for="Capacity" class="form-control" /><span asp-validation-for="Capacity" class="text-danger"></span></div></div>
+    <button class="btn btn-success" type="submit">Save and submit</button>
+</form>

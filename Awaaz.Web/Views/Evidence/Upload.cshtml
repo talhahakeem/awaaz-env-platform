@@ -1,0 +1,14 @@
+@model EvidenceUploadViewModel
+@{
+    ViewData["Title"] = "Upload evidence";
+}
+<h1>Upload plantation evidence</h1>
+<p class="text-muted">@Model.EventTitle</p>
+<div class="alert alert-info">Upload one JPEG, PNG, GIF, or WebP image up to 50 MB. Files are stored privately and reviewed by the event organization.</div>
+<form asp-action="Upload" asp-route-registrationId="@Model.RegistrationId" method="post" enctype="multipart/form-data">
+    <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+    <div class="mb-3"><label asp-for="Photo" class="form-label"></label><input asp-for="Photo" class="form-control" accept=".jpg,.jpeg,.png,.gif,.webp,image/jpeg,image/png,image/gif,image/webp" /><span asp-validation-for="Photo" class="text-danger"></span></div>
+    <button class="btn btn-success" type="submit">Submit photo</button>
+    <a class="btn btn-outline-secondary" asp-action="History" asp-route-registrationId="@Model.RegistrationId">View evidence history</a>
+</form>
+@section Scripts { <partial name="_ValidationScriptsPartial" /> }

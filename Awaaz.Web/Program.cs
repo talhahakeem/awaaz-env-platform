@@ -1,0 +1,195 @@
+using Azure.Identity;
+using Azure.Extensions.AspNetCore.Configuration.Secrets;
+using Awaaz.Web.Data;
+using Awaaz.Web.Models;
+using Awaaz.Web.Security;
+using Awaaz.Web.Services;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+
+var builder = WebApplication.CreateBuilder(args);
+
+var keyVaultEnabled = builder.Configuration.GetValue<bool>("KeyVault:Enabled");
+if (keyVaultEnabled)
+{
+    var vaultUriValue = builder.Configuration["KeyVault:VaultUri"];
+    if (!Uri.TryCreate(vaultUriValue, UriKind.Absolute, out var vaultUri) ||
+        !string.Equals(vaultUri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+    {
+        throw new InvalidOperationException(
+            "KeyVault:VaultUri must be a valid HTTPS URI when KeyVault:Enabled is true.");
+    }
+
+    builder.Configuration.AddAzureKeyVault(vaultUri, new DefaultAzureCredential());
+}
+
+// Add services to the container.
+builder.Services.AddControllersWithViews();
+
+var applicationInsightsEnabled = builder.Configuration.GetValue<bool>(
+    "Monitoring:ApplicationInsights:Enabled");
+if (applicationInsightsEnabled)
+{
+    var applicationInsightsConnectionString =
+        builder.Configuration["Monitoring:ApplicationInsights:ConnectionString"];
+    if (string.IsNullOrWhiteSpace(applicationInsightsConnectionString))
+    {
+        throw new InvalidOperationException(
+            "Monitoring:ApplicationInsights:ConnectionString is required when Application Insights is enabled.");
+    }
+
+    builder.Services.AddApplicationInsightsTelemetry(options =>
+    {
+        options.ConnectionString = applicationInsightsConnectionString;
+    });
+}
+
+// Azure App Service on Linux may not expose app settings whose names begin
+// with "Azure". Keep the existing configuration contract for local setups,
+// but accept Linux-safe aliases for the production storage connection.
+var blobConnectionString = builder.Configuration["AzureBlobStorage:ConnectionString"];
+if (string.IsNullOrWhiteSpace(blobConnectionString))
+{
+    blobConnectionString = builder.Configuration.GetConnectionString("BlobStorageConnection")
+        ?? builder.Configuration["BlobStorage:ConnectionString"];
+    if (!string.IsNullOrWhiteSpace(blobConnectionString))
+    {
+        builder.Configuration["AzureBlobStorage:ConnectionString"] = blobConnectionString;
+    }
+}
+
+var blobContainerName = builder.Configuration["AzureBlobStorage:ContainerName"];
+if (string.IsNullOrWhiteSpace(blobContainerName))
+{
+    blobContainerName = builder.Configuration["BlobStorage:ContainerName"];
+    if (!string.IsNullOrWhiteSpace(blobContainerName))
+    {
+        builder.Configuration["AzureBlobStorage:ContainerName"] = blobContainerName;
+    }
+}
+
+var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
+    ?? throw new InvalidOperationException(
+        "The 'DefaultConnection' connection string is not configured.");
+
+builder.Services.AddDbContext<ApplicationDbContext>(options =>
+    options.UseSqlServer(connectionString));
+
+builder.Services
+    .AddIdentity<ApplicationUser, IdentityRole<Guid>>()
+    .AddEntityFrameworkStores<ApplicationDbContext>()
+    .AddDefaultTokenProviders();
+
+builder.Services.Configure<IdentityOptions>(options =>
+{
+    options.Password.RequiredLength = 8;
+    options.Password.RequireDigit = true;
+    options.Password.RequireLowercase = true;
+    options.Password.RequireUppercase = true;
+    options.Password.RequireNonAlphanumeric = true;
+    options.Lockout.MaxFailedAccessAttempts = 5;
+    options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
+    options.Lockout.AllowedForNewUsers = true;
+    options.User.RequireUniqueEmail = true;
+});
+
+builder.Services.ConfigureApplicationCookie(options =>
+{
+    options.LoginPath = "/Account/Login";
+    options.AccessDeniedPath = "/Account/AccessDenied";
+    options.Cookie.HttpOnly = true;
+    options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+    options.Cookie.SameSite = SameSiteMode.Lax;
+    options.SlidingExpiration = true;
+    options.ExpireTimeSpan = TimeSpan.FromHours(8);
+    options.EventsType = typeof(ActiveUserCookieEvents);
+});
+builder.Services.AddScoped<ActiveUserCookieEvents>();
+builder.Services.AddScoped<IdentityInitializationService>();
+builder.Services.AddScoped<DevelopmentDemoSeeder>();
+var storageProvider = builder.Configuration["Storage:Provider"]?.Trim();
+if (string.IsNullOrWhiteSpace(storageProvider))
+{
+    storageProvider = "Local";
+}
+
+if (!storageProvider.Equals("Local", StringComparison.OrdinalIgnoreCase) &&
+    !storageProvider.Equals("AzureBlob", StringComparison.OrdinalIgnoreCase))
+{
+    throw new InvalidOperationException(
+        "Storage:Provider must be either Local or AzureBlob.");
+}
+
+if (storageProvider.Equals("AzureBlob", StringComparison.OrdinalIgnoreCase))
+{
+    if (string.IsNullOrWhiteSpace(builder.Configuration["AzureBlobStorage:ConnectionString"]))
+    {
+        throw new InvalidOperationException(
+            "AzureBlobStorage:ConnectionString is required when Storage:Provider is AzureBlob.");
+    }
+
+    if (string.IsNullOrWhiteSpace(builder.Configuration["AzureBlobStorage:ContainerName"]))
+    {
+        throw new InvalidOperationException(
+            "AzureBlobStorage:ContainerName is required when Storage:Provider is AzureBlob.");
+    }
+
+    builder.Services.AddSingleton<AzureBlobFileStorage>();
+    builder.Services.AddSingleton<IProtectedFileStorage>(serviceProvider =>
+        serviceProvider.GetRequiredService<AzureBlobFileStorage>());
+}
+else
+{
+    builder.Services.AddSingleton<IProtectedFileStorage, LocalProtectedFileStorage>();
+}
+builder.Services.AddScoped<INotificationService, NotificationService>();
+builder.Services.AddSingleton<CertificatePdfService>();
+QuestPDF.Settings.License = QuestPDF.Infrastructure.LicenseType.Community;
+
+var app = builder.Build();
+
+await using (var scope = app.Services.CreateAsyncScope())
+{
+    var identityInitialization = scope.ServiceProvider
+        .GetRequiredService<IdentityInitializationService>();
+    await identityInitialization.InitializeAsync();
+
+    if (app.Environment.IsDevelopment() &&
+        builder.Configuration.GetValue<bool>("AwaazDemo:Enabled"))
+    {
+        await scope.ServiceProvider.GetRequiredService<DevelopmentDemoSeeder>()
+            .SeedAsync();
+    }
+
+    if (storageProvider.Equals("AzureBlob", StringComparison.OrdinalIgnoreCase))
+    {
+        await scope.ServiceProvider
+            .GetRequiredService<AzureBlobFileStorage>()
+            .EnsureContainerAsync();
+    }
+}
+
+// Configure the HTTP request pipeline.
+if (!app.Environment.IsDevelopment())
+{
+    app.UseExceptionHandler("/Home/Error");
+    // The default HSTS value is 30 days. You may want to change this for production scenarios, see https://aka.ms/aspnetcore-hsts.
+    app.UseHsts();
+}
+
+app.UseHttpsRedirection();
+app.UseRouting();
+
+app.UseAuthentication();
+app.UseAuthorization();
+
+app.MapStaticAssets();
+
+app.MapControllerRoute(
+    name: "default",
+    pattern: "{controller=Home}/{action=Index}/{id?}")
+    .WithStaticAssets();
+
+
+app.Run();

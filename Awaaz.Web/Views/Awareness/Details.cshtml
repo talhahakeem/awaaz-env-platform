@@ -1,0 +1,12 @@
+@model AwarenessCampaignDetailsViewModel
+@{
+    ViewData["Title"] = Model.Title;
+    var direction = Model.Language == AwarenessCampaignLanguage.Urdu ? "rtl" : "ltr";
+}
+<article dir="@direction" lang="@(Model.Language == AwarenessCampaignLanguage.Urdu ? "ur" : "en")">
+    <h1>@Model.Title</h1>
+    <p class="text-muted">@Model.Category · @Model.Language</p>
+    @if (Model.StartsAtUtc.HasValue || Model.EndsAtUtc.HasValue) { <p><strong>Campaign dates:</strong> @Model.StartsAtUtc?.ToLocalTime().ToString("dd MMM yyyy") - @Model.EndsAtUtc?.ToLocalTime().ToString("dd MMM yyyy")</p> }
+    @if (Model.CoverFileName is not null) { <img class="img-fluid rounded mb-4" src="@Url.Action("Cover", new { id = Model.Id })" alt="Campaign cover image" /> }
+    <div class="campaign-content">@Html.Raw(Html.Encode(Model.Content).Replace("\r\n", "<br>").Replace("\n", "<br>"))</div>
+</article>

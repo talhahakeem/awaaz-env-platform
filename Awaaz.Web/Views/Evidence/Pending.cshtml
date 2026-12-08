@@ -1,0 +1,7 @@
+@model PendingEvidenceViewModel
+@{
+    ViewData["Title"] = "Evidence review";
+}
+<h1>Pending evidence review</h1>
+@if (Model.Items.Count == 0) { <div class="alert alert-info">There is no pending evidence for your organization events.</div> }
+else { <div class="table-responsive"><table class="table table-hover"><thead><tr><th>Event</th><th>Volunteer</th><th>File</th><th>Submitted</th><th></th></tr></thead><tbody>@foreach (var item in Model.Items) { <tr><td>@item.EventTitle</td><td>@item.VolunteerName</td><td>@item.OriginalFileName</td><td>@item.SubmittedAtUtc.ToLocalTime().ToString("dd MMM yyyy")</td><td><a class="btn btn-sm btn-outline-primary" asp-action="Review" asp-route-id="@item.Id">Review</a></td></tr> }</tbody></table></div> }

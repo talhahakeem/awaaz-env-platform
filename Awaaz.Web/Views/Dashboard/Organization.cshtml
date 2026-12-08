@@ -1,0 +1,35 @@
+@model OrganizationDashboardViewModel
+@{
+    ViewData["Title"] = "Organization dashboard";
+    var statusClass = Model.VerificationStatus == OrganizationVerificationStatus.Approved ? "alert-success" :
+        Model.VerificationStatus == OrganizationVerificationStatus.Pending ? "alert-info" : "alert-warning";
+}
+<h1 class="mb-1">@Model.OrganizationName</h1>
+<p class="text-muted">Organization dashboard</p>
+<div class="d-flex flex-wrap gap-2 mb-4">
+    <a class="btn btn-success" asp-controller="OrganizationEvents" asp-action="Index">Manage events</a>
+    @if (Model.VerificationStatus == OrganizationVerificationStatus.Approved)
+    {
+        <a class="btn btn-outline-success" asp-controller="OrganizationEvents" asp-action="Create">Create event</a>
+    }
+    <a class="btn btn-outline-secondary" asp-controller="Evidence" asp-action="Pending">Review evidence</a>
+</div>
+<div class="alert @statusClass mb-4">
+    <strong>Verification status: @Model.VerificationStatus</strong>
+    @if (Model.VerificationStatus == OrganizationVerificationStatus.Pending) { <span> — Your application is awaiting administrator verification.</span> }
+    else if (Model.VerificationStatus != OrganizationVerificationStatus.Approved) { <span> — Organization features remain restricted until approval.</span> }
+</div>
+<div class="row g-3 mb-4">
+    <div class="col-6 col-lg-3"><div class="card shadow-sm h-100"><div class="card-body"><div class="text-muted small">Total events</div><div class="display-6">@Model.TotalEvents</div></div></div></div>
+    <div class="col-6 col-lg-3"><div class="card shadow-sm h-100"><div class="card-body"><div class="text-muted small">Approved events</div><div class="display-6">@Model.ApprovedEvents</div></div></div></div>
+    <div class="col-6 col-lg-3"><div class="card shadow-sm h-100"><div class="card-body"><div class="text-muted small">Pending events</div><div class="display-6">@Model.PendingEvents</div></div></div></div>
+    <div class="col-6 col-lg-3"><div class="card shadow-sm h-100"><div class="card-body"><div class="text-muted small">Volunteer registrations</div><div class="display-6">@Model.TotalRegistrations</div></div></div></div>
+    <div class="col-6 col-lg-3"><div class="card shadow-sm h-100"><div class="card-body"><div class="text-muted small">Attendance check-ins</div><div class="display-6">@Model.AttendanceCheckIns</div></div></div></div>
+    <div class="col-6 col-lg-3"><div class="card shadow-sm h-100"><div class="card-body"><div class="text-muted small">Pending evidence</div><div class="display-6">@Model.PendingEvidenceSubmissions</div></div></div></div>
+</div>
+<section class="card shadow-sm"><div class="card-header fw-semibold">Recent events</div><div class="card-body p-0">
+@if (Model.RecentEvents.Count == 0) { <p class="text-muted p-3 mb-0">No events have been created yet.</p> }
+else { <div class="table-responsive"><table class="table table-hover mb-0"><thead><tr><th>Event</th><th>Status</th><th>Start</th><th>Registrations</th></tr></thead><tbody>
+@foreach (var item in Model.RecentEvents) { <tr><td>@item.Title</td><td><span class="badge bg-secondary">@item.ApprovalStatus</span></td><td>@item.StartAtUtc.ToLocalTime().ToString("dd MMM yyyy, HH:mm")</td><td>@item.RegistrationCount</td></tr> }
+</tbody></table></div> }
+</div></section>

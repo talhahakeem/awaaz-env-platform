@@ -1,0 +1,7 @@
+@model EventRegistrationsViewModel
+@{
+    ViewData["Title"] = "Event registrations";
+}
+<h1>@Model.EventTitle</h1><p class="text-muted">Volunteer registrations</p>
+@if (Model.Registrations.Count == 0) { <div class="alert alert-info">No volunteer registrations yet.</div> }
+else { <div class="table-responsive"><table class="table table-hover"><thead><tr><th>Volunteer</th><th>Email</th><th>Status</th><th>Registered</th></tr></thead><tbody>@foreach (var item in Model.Registrations) { <tr><td>@item.VolunteerName</td><td>@item.VolunteerEmail</td><td>@item.Status</td><td>@item.RegisteredAtUtc.ToLocalTime().ToString("dd MMM yyyy")</td></tr> }</tbody></table></div> }

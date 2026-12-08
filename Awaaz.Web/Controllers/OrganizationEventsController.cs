@@ -1,0 +1,220 @@
+using System.Security.Claims;
+using Awaaz.Web.Data;
+using Awaaz.Web.Models.Entities;
+using Awaaz.Web.Models.Enums;
+using Awaaz.Web.Models.ViewModels;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+
+namespace Awaaz.Web.Controllers;
+
+[Authorize(Roles = "Organization")]
+public sealed class OrganizationEventsController(ApplicationDbContext dbContext) : Controller
+{
+    public async Task<IActionResult> Index()
+    {
+        var profile = await GetApprovedProfileAsync();
+        if (profile is null)
+        {
+            return View(new OrganizationEventListViewModel());
+        }
+
+        var events = await dbContext.PlantationEvents
+            .AsNoTracking()
+            .Where(x => x.OrganizationProfileId == profile.Id)
+            .OrderByDescending(x => x.CreatedAtUtc)
+            .Select(x => new OrganizationEventManagementItemViewModel
+            {
+                Id = x.Id,
+                Title = x.Title,
+                ApprovalStatus = x.ApprovalStatus,
+                StartAtUtc = x.StartAtUtc,
+                EndAtUtc = x.EndAtUtc,
+                Capacity = x.Capacity,
+                ActiveRegistrationCount = x.Registrations.Count(r =>
+                    r.RegistrationStatus != PlantationRegistrationStatus.Cancelled)
+            })
+            .ToListAsync();
+
+        return View(new OrganizationEventListViewModel { Events = events });
+    }
+
+    public async Task<IActionResult> Create()
+    {
+        if (await GetApprovedProfileAsync() is null)
+        {
+            TempData["ErrorMessage"] = "Only approved organizations can create events.";
+            return RedirectToAction(nameof(Index));
+        }
+
+        return View(new PlantationEventInputViewModel
+        {
+            StartAtUtc = DateTime.UtcNow.AddDays(1),
+            EndAtUtc = DateTime.UtcNow.AddDays(1).AddHours(2),
+            Capacity = 10
+        });
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Create(PlantationEventInputViewModel model)
+    {
+        if (!ModelState.IsValid)
+        {
+            return View(model);
+        }
+
+        var profile = await GetApprovedProfileAsync();
+        if (profile is null)
+        {
+            TempData["ErrorMessage"] = "Only approved organizations can create events.";
+            return RedirectToAction(nameof(Index));
+        }
+
+        dbContext.PlantationEvents.Add(new PlantationEvent
+        {
+            Id = Guid.NewGuid(),
+            OrganizationProfileId = profile.Id,
+            Title = model.Title.Trim(),
+            Description = model.Description.Trim(),
+            StartAtUtc = DateTime.SpecifyKind(model.StartAtUtc, DateTimeKind.Utc),
+            EndAtUtc = DateTime.SpecifyKind(model.EndAtUtc, DateTimeKind.Utc),
+            LocationDescription = model.LocationDescription.Trim(),
+            Latitude = model.Latitude,
+            Longitude = model.Longitude,
+            Capacity = model.Capacity,
+            ApprovalStatus = PlantationEventApprovalStatus.PendingApproval,
+            CreatedAtUtc = DateTime.UtcNow,
+            UpdatedAtUtc = DateTime.UtcNow
+        });
+        await dbContext.SaveChangesAsync();
+        TempData["StatusMessage"] = "Your event was submitted for administrator approval.";
+        return RedirectToAction(nameof(Index));
+    }
+
+    public async Task<IActionResult> Edit(Guid id)
+    {
+        var item = await GetOwnedEventAsync(id);
+        if (item is null || !CanEdit(item))
+        {
+            return NotFound();
+        }
+
+        return View(new PlantationEventInputViewModel
+        {
+            Id = item.Id,
+            Title = item.Title,
+            Description = item.Description,
+            StartAtUtc = item.StartAtUtc,
+            EndAtUtc = item.EndAtUtc,
+            LocationDescription = item.LocationDescription,
+            Latitude = item.Latitude,
+            Longitude = item.Longitude,
+            Capacity = item.Capacity
+        });
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Edit(Guid id, PlantationEventInputViewModel model)
+    {
+        if (id != model.Id || !ModelState.IsValid)
+        {
+            return View(model);
+        }
+
+        var item = await GetOwnedEventAsync(id);
+        if (item is null || !CanEdit(item))
+        {
+            return NotFound();
+        }
+
+        item.Title = model.Title.Trim();
+        item.Description = model.Description.Trim();
+        item.StartAtUtc = DateTime.SpecifyKind(model.StartAtUtc, DateTimeKind.Utc);
+        item.EndAtUtc = DateTime.SpecifyKind(model.EndAtUtc, DateTimeKind.Utc);
+        item.LocationDescription = model.LocationDescription.Trim();
+        item.Latitude = model.Latitude;
+        item.Longitude = model.Longitude;
+        item.Capacity = model.Capacity;
+        item.ApprovalStatus = PlantationEventApprovalStatus.PendingApproval;
+        item.ApprovalRemarks = null;
+        item.ReviewedByUserId = null;
+        item.ReviewedAtUtc = null;
+        item.UpdatedAtUtc = DateTime.UtcNow;
+        await dbContext.SaveChangesAsync();
+        TempData["StatusMessage"] = "Your changes were submitted for approval.";
+        return RedirectToAction(nameof(Index));
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Cancel(Guid id)
+    {
+        var item = await GetOwnedEventAsync(id);
+        if (item is null || !CanCancel(item))
+        {
+            TempData["ErrorMessage"] = "This event cannot be cancelled because it has started, is already cancelled, or has registrations.";
+            return RedirectToAction(nameof(Index));
+        }
+
+        item.ApprovalStatus = PlantationEventApprovalStatus.Cancelled;
+        item.UpdatedAtUtc = DateTime.UtcNow;
+        await dbContext.SaveChangesAsync();
+        TempData["StatusMessage"] = "The event was cancelled.";
+        return RedirectToAction(nameof(Index));
+    }
+
+    public async Task<IActionResult> Registrations(Guid id)
+    {
+        var item = await dbContext.PlantationEvents
+            .AsNoTracking()
+            .Where(x => x.Id == id && x.OrganizationProfile.UserId == GetCurrentUserId())
+            .Select(x => new EventRegistrationsViewModel
+            {
+                EventId = x.Id,
+                EventTitle = x.Title,
+                Registrations = x.Registrations
+                    .OrderBy(r => r.RegisteredAtUtc)
+                    .Select(r => new EventRegistrationItemViewModel
+                    {
+                        VolunteerName = r.VolunteerUser.FullName,
+                        VolunteerEmail = r.VolunteerUser.Email ?? string.Empty,
+                        Status = r.RegistrationStatus,
+                        RegisteredAtUtc = r.RegisteredAtUtc
+                    })
+                    .ToList()
+            })
+            .SingleOrDefaultAsync();
+
+        return item is null ? NotFound() : View(item);
+    }
+
+    private async Task<OrganizationProfile?> GetApprovedProfileAsync() =>
+        await dbContext.OrganizationProfiles.SingleOrDefaultAsync(
+            x => x.UserId == GetCurrentUserId() &&
+                 x.VerificationStatus == OrganizationVerificationStatus.Approved);
+
+    private async Task<PlantationEvent?> GetOwnedEventAsync(Guid id) =>
+        await dbContext.PlantationEvents.Include(x => x.Registrations).SingleOrDefaultAsync(
+            x => x.Id == id && x.OrganizationProfile.UserId == GetCurrentUserId());
+
+    private static bool CanEdit(PlantationEvent item) =>
+        item.Registrations.Count == 0 &&
+        (item.ApprovalStatus == PlantationEventApprovalStatus.Draft ||
+         item.ApprovalStatus == PlantationEventApprovalStatus.Rejected);
+
+    private static bool CanCancel(PlantationEvent item) =>
+        item.Registrations.Count == 0 &&
+        item.StartAtUtc > DateTime.UtcNow &&
+        item.ApprovalStatus != PlantationEventApprovalStatus.Cancelled;
+
+    private Guid GetCurrentUserId()
+    {
+        var value = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        return Guid.TryParse(value, out var id)
+            ? id
+            : throw new InvalidOperationException("The authenticated user ID is invalid.");
+    }
+}

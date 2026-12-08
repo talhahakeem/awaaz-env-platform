@@ -1,0 +1,19 @@
+@model CertificateVerificationViewModel
+@{
+    ViewData["Title"] = "Verify certificate";
+}
+<h1>Verify certificate</h1>
+<form asp-action="Verify" method="get" class="row g-2 mb-4"><div class="col-md-8"><label for="certificateNumber" class="visually-hidden">Certificate number</label><input id="certificateNumber" name="certificateNumber" value="@Model.CertificateNumber" class="form-control" placeholder="Enter certificate number" /></div><div class="col-auto"><button class="btn btn-success" type="submit">Verify</button></div></form>
+@if (Model.IsValid)
+{
+    <div class="alert alert-success"><strong>Valid certificate</strong></div>
+    <dl class="row"><dt class="col-sm-3">Certificate number</dt><dd class="col-sm-9">@Model.CertificateNumber</dd><dt class="col-sm-3">Volunteer</dt><dd class="col-sm-9">@Model.VolunteerName</dd><dt class="col-sm-3">Event</dt><dd class="col-sm-9">@Model.EventTitle</dd><dt class="col-sm-3">Organization</dt><dd class="col-sm-9">@Model.OrganizationName</dd><dt class="col-sm-3">Issue date</dt><dd class="col-sm-9">@Model.IssuedAtUtc?.ToLocalTime().ToString("f")</dd></dl>
+}
+else if (!string.IsNullOrWhiteSpace(Model.CertificateNumber))
+{
+    <div class="alert alert-danger">No valid certificate was found for that number.</div>
+}
+else
+{
+    <p class="text-muted">Enter a certificate number to verify a participation certificate.</p>
+}

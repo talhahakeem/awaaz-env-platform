@@ -1,0 +1,13 @@
+@model AwarenessCampaignInputViewModel
+@using Awaaz.Web.Models.Enums
+@{ ViewData["Title"] = "Manage campaign"; }
+<h1>@Model.Title</h1>
+@if (TempData["StatusMessage"] is string status) { <div class="alert alert-success">@status</div> } @if (TempData["ErrorMessage"] is string error) { <div class="alert alert-warning">@error</div> }
+<p><span class="badge text-bg-secondary">@Model.Language</span> <span class="badge text-bg-info">@Model.Category</span></p>
+<p><strong>Status:</strong> @Model.Status</p>
+<div class="border rounded p-3 mb-3" dir="@(Model.Language == AwarenessCampaignLanguage.Urdu ? "rtl" : "ltr")">@Html.Raw(Html.Encode(Model.Content).Replace("\r\n", "<br>").Replace("\n", "<br>"))</div>
+@if (Model.ExistingCoverFileName is not null) { <p><a asp-action="Cover" asp-route-id="@Model.Id">Open cover image</a></p> }
+<a class="btn btn-outline-primary" asp-action="Edit" asp-route-id="@Model.Id">Edit</a>
+<a class="btn btn-outline-secondary" asp-action="Preview" asp-route-id="@Model.Id">Preview</a>
+<form class="d-inline" asp-action="Publish" asp-route-id="@Model.Id" method="post"><button class="btn btn-success" type="submit">Publish</button></form>
+<form class="d-inline" asp-action="Archive" asp-route-id="@Model.Id" method="post"><button class="btn btn-outline-danger" type="submit">Archive</button></form>

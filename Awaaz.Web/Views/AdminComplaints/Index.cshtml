@@ -1,0 +1,6 @@
+@model AdminComplaintListViewModel
+@using Awaaz.Web.Models.Enums
+@{ ViewData["Title"] = "Complaint review"; }
+<h1>Complaint review</h1>
+<div class="mb-3">@foreach (var value in Enum.GetValues<ComplaintStatus>()) { <a class="btn btn-sm btn-outline-secondary me-1" asp-action="Index" asp-route-status="@value">@value</a> } <a class="btn btn-sm btn-outline-secondary" asp-action="Index">All</a></div>
+@if (Model.Complaints.Count == 0) { <div class="alert alert-info">No complaints match this filter.</div> } else { <table class="table table-hover"><thead><tr><th>Reference</th><th>Source</th><th>Reporter</th><th>Status</th><th>Updated</th><th></th></tr></thead><tbody>@foreach (var item in Model.Complaints) { <tr><td>@item.ComplaintReference</td><td>@item.Source</td><td>@item.ReporterName</td><td>@(item.Status == ComplaintStatus.InReview ? "In Review" : item.Status)</td><td>@item.UpdatedAtUtc.ToLocalTime().ToString("g")</td><td><a asp-action="Details" asp-route-id="@item.Id">Review</a></td></tr> }</tbody></table> }

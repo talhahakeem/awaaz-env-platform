@@ -1,0 +1,26 @@
+@model VolunteerDashboardViewModel
+@{
+    ViewData["Title"] = "Volunteer dashboard";
+}
+<h1 class="mb-1">Volunteer dashboard</h1><p class="text-muted mb-4">Your participation and environmental engagement.</p>
+<div class="d-flex flex-wrap gap-2 mb-4">
+    <a class="btn btn-success" asp-controller="PlantationEvents" asp-action="Index">Browse events</a>
+    <a class="btn btn-outline-success" asp-controller="NoiseReports" asp-action="Create">Report noise</a>
+    <a class="btn btn-outline-success" asp-controller="PlantationIssues" asp-action="Create">Report plantation issue</a>
+    <a class="btn btn-outline-secondary" asp-controller="Notifications" asp-action="Index">View notifications</a>
+</div>
+<div class="row g-3 mb-4">
+    <div class="col-6 col-lg-3"><div class="card shadow-sm h-100"><div class="card-body"><div class="text-muted small">Registered events</div><div class="display-6">@Model.RegisteredEvents</div></div></div></div>
+    <div class="col-6 col-lg-3"><div class="card shadow-sm h-100"><div class="card-body"><div class="text-muted small">Upcoming events</div><div class="display-6">@Model.UpcomingRegisteredEvents</div></div></div></div>
+    <div class="col-6 col-lg-3"><div class="card shadow-sm h-100"><div class="card-body"><div class="text-muted small">Completed participation</div><div class="display-6">@Model.CompletedParticipation</div></div></div></div>
+    <div class="col-6 col-lg-3"><div class="card shadow-sm h-100"><div class="card-body"><div class="text-muted small">Verified participation</div><div class="display-6">@Model.VerifiedParticipation</div></div></div></div>
+    <div class="col-6 col-lg-3"><div class="card shadow-sm h-100"><div class="card-body"><div class="text-muted small">Pending evidence</div><div class="display-6">@Model.PendingEvidence</div></div></div></div>
+    <div class="col-6 col-lg-3"><div class="card shadow-sm h-100"><div class="card-body"><div class="text-muted small">Certificates</div><div class="display-6">@Model.AvailableCertificates</div></div></div></div>
+    <div class="col-6 col-lg-3"><div class="card shadow-sm h-100"><div class="card-body"><div class="text-muted small">Submitted complaints</div><div class="display-6">@Model.SubmittedComplaints</div></div></div></div>
+</div>
+<div class="row g-4">
+<div class="col-lg-7"><section class="card shadow-sm"><div class="card-header fw-semibold">Upcoming events</div><div class="card-body p-0">@if (Model.UpcomingEvents.Count == 0) { <p class="text-muted p-3 mb-0">You have no upcoming registered events.</p> } else { <div class="table-responsive"><table class="table table-hover mb-0"><thead><tr><th>Event</th><th>Organization</th><th>Date</th><th>Status</th></tr></thead><tbody>@foreach (var item in Model.UpcomingEvents) { <tr><td>@item.Title</td><td>@item.OrganizationName</td><td>@item.StartAtUtc.ToLocalTime().ToString("dd MMM yyyy")</td><td><span class="badge bg-secondary">@item.RegistrationStatus</span></td></tr> }</tbody></table></div> }</div></section></div>
+<div class="col-lg-5"><section class="card shadow-sm"><div class="card-header fw-semibold">Recent complaints</div><div class="card-body p-0">@if (Model.RecentComplaints.Count == 0) { <p class="text-muted p-3 mb-0">You have not submitted any complaints.</p> } else { <ul class="list-group list-group-flush">@foreach (var item in Model.RecentComplaints) { <li class="list-group-item d-flex justify-content-between"><span>@item.ComplaintReference</span><span class="badge bg-secondary">@item.Status</span></li> }</ul> }</div></section></div>
+<div class="col-lg-7"><section class="card shadow-sm"><div class="card-header fw-semibold">Recent participation</div><div class="card-body p-0">@if (Model.RecentParticipation.Count == 0) { <p class="text-muted p-3 mb-0">No completed participation yet.</p> } else { <div class="table-responsive"><table class="table table-hover mb-0"><tbody>@foreach (var item in Model.RecentParticipation) { <tr><td>@item.Title</td><td>@item.EventDateUtc.ToLocalTime().ToString("dd MMM yyyy")</td><td>@item.RegistrationStatus</td><td>@(item.HasAcceptedEvidence ? "Evidence verified" : "Evidence pending")</td></tr> }</tbody></table></div> }</div></section></div>
+<div class="col-lg-5"><section class="card shadow-sm"><div class="card-header fw-semibold">Available certificates</div><div class="card-body p-0">@if (Model.Certificates.Count == 0) { <p class="text-muted p-3 mb-0">No certificates are available yet.</p> } else { <ul class="list-group list-group-flush">@foreach (var item in Model.Certificates) { <li class="list-group-item"><strong>@item.CertificateNumber</strong><br /><span class="small text-muted">@item.EventTitle</span></li> }</ul> }</div></section></div>
+</div>

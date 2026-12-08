@@ -1,0 +1,45 @@
+@model AdminDashboardViewModel
+@{
+    ViewData["Title"] = "Admin dashboard";
+    ViewData["UseMap"] = true;
+}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div><h1 class="mb-1">Admin dashboard</h1><p class="text-muted mb-0">Platform overview and items requiring attention.</p></div>
+</div>
+<div class="d-flex flex-wrap gap-2 mb-4">
+    <a class="btn btn-success" asp-controller="AdminEvents" asp-action="Index">Review events</a>
+    <a class="btn btn-outline-success" asp-controller="AdminComplaints" asp-action="Index">Review complaints</a>
+    <a class="btn btn-outline-success" asp-controller="AdminAwareness" asp-action="Index">Manage awareness</a>
+    <a class="btn btn-outline-secondary" asp-controller="Maps" asp-action="Noise">Noise map</a>
+    <a class="btn btn-outline-secondary" asp-controller="Maps" asp-action="PlantationIssues">Plantation issues map</a>
+</div>
+<div class="row g-3 mb-4">
+    <div class="col-6 col-lg-3"><div class="card h-100 shadow-sm"><div class="card-body"><div class="text-muted small">Registered users</div><div class="display-6">@Model.Statistics.TotalUsers</div></div></div></div>
+    <div class="col-6 col-lg-3"><div class="card h-100 shadow-sm"><div class="card-body"><div class="text-muted small">Volunteers</div><div class="display-6">@Model.Statistics.TotalVolunteers</div></div></div></div>
+    <div class="col-6 col-lg-3"><div class="card h-100 shadow-sm"><div class="card-body"><div class="text-muted small">Organizations</div><div class="display-6">@Model.Statistics.TotalOrganizations</div></div></div></div>
+    <div class="col-6 col-lg-3"><div class="card h-100 shadow-sm"><div class="card-body"><div class="text-muted small">Pending organizations</div><div class="display-6">@Model.Statistics.PendingOrganizations</div></div></div></div>
+    <div class="col-6 col-lg-3"><div class="card h-100 shadow-sm"><div class="card-body"><div class="text-muted small">Plantation events</div><div class="display-6">@Model.Statistics.TotalPlantationEvents</div></div></div></div>
+    <div class="col-6 col-lg-3"><div class="card h-100 shadow-sm"><div class="card-body"><div class="text-muted small">Events awaiting approval</div><div class="display-6">@Model.Statistics.PendingPlantationEvents</div></div></div></div>
+    <div class="col-6 col-lg-3"><div class="card h-100 shadow-sm"><div class="card-body"><div class="text-muted small">Noise reports</div><div class="display-6">@Model.Statistics.TotalNoiseReports</div></div></div></div>
+    <div class="col-6 col-lg-3"><div class="card h-100 shadow-sm"><div class="card-body"><div class="text-muted small">Unresolved complaints</div><div class="display-6">@Model.Statistics.UnresolvedComplaints</div></div></div></div>
+</div>
+<div class="row g-4">
+    <div class="col-lg-6"><section class="card shadow-sm h-100"><div class="card-header fw-semibold">Recently registered users</div><div class="card-body p-0"><partial name="_EmptyOrTable" model='new { Empty = "No users have registered yet.", Rows = Model.RecentUsers.Select(x => new[] { x.FullName, x.Email, x.CreatedAtUtc.ToLocalTime().ToString("dd MMM yyyy") }).ToList() }' /></div></section></div>
+    <div class="col-lg-6"><section class="card shadow-sm h-100"><div class="card-header fw-semibold">Recently submitted complaints</div><div class="card-body p-0"><partial name="_EmptyOrTable" model='new { Empty = "No complaints have been submitted.", Rows = Model.RecentComplaints.Select(x => new[] { x.ComplaintReference, x.SourceType, x.Status.ToString() }).ToList() }' /></div></section></div>
+    <div class="col-lg-6"><section class="card shadow-sm h-100"><div class="card-header fw-semibold">Pending organization applications</div><div class="card-body p-0"><partial name="_EmptyOrTable" model='new { Empty = "No organization applications are pending.", Rows = Model.PendingOrganizations.Select(x => new[] { x.OrganizationName, x.ContactEmail, x.CreatedAtUtc.ToLocalTime().ToString("dd MMM yyyy") }).ToList() }' /></div></section></div>
+    <div class="col-lg-6"><section class="card shadow-sm h-100"><div class="card-header fw-semibold">Pending plantation events</div><div class="card-body p-0"><partial name="_EmptyOrTable" model='new { Empty = "No plantation events are awaiting approval.", Rows = Model.PendingEvents.Select(x => new[] { x.Title, x.OrganizationName, x.StartAtUtc.ToLocalTime().ToString("dd MMM yyyy") }).ToList() }' /></div></section></div>
+</div>
+<section class="card shadow-sm mt-4">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <span class="fw-semibold">Location overview</span>
+        <span class="small text-muted">Green: events · Red: noise · Orange: plantation issues</span>
+    </div>
+    <div class="card-body">
+        <div id="dashboard-map" class="awaaz-map" aria-label="Administrative location overview map"></div>
+    </div>
+</section>
+@section Scripts {
+    <script>
+        awaazLoadMap(document.getElementById("dashboard-map"), "@Url.Action("MapOverview", "Dashboard")", "No valid approved event or report coordinates are available.");
+    </script>
+}

@@ -1,0 +1,4 @@
+@model IReadOnlyList<ReportListItemViewModel>
+@{ ViewData["Title"] = "My plantation issues"; }
+<div class="d-flex justify-content-between align-items-center mb-3"><h1>My plantation issues</h1><a class="btn btn-success" asp-action="Create">Report issue</a></div>
+@if (Model.Count == 0) { <div class="alert alert-info">You have not submitted any plantation issues.</div> } else { <table class="table table-hover"><thead><tr><th>Category</th><th>Complaint status</th><th>Submitted</th><th></th></tr></thead><tbody>@foreach (var item in Model) { <tr><td>@item.Category</td><td>@(item.ComplaintStatus?.ToString() == "InReview" ? "In Review" : item.ComplaintStatus?.ToString() ?? "Pending")</td><td>@item.CreatedAtUtc.ToLocalTime().ToString("dd MMM yyyy")</td><td><a asp-action="Details" asp-route-id="@item.Id">Details</a></td></tr> }</tbody></table> }

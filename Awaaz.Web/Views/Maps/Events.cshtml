@@ -1,0 +1,12 @@
+@{
+    ViewData["Title"] = "Plantation events map";
+    ViewData["UseMap"] = true;
+}
+<h1>Plantation events map</h1>
+<p class="text-muted">Only approved public plantation events are shown on the OpenStreetMap roadmap.</p>
+<div class="map-panel"><div id="events-map" class="awaaz-map" aria-label="Approved plantation event locations map"></div></div>
+@section Scripts {
+<script>
+    awaazLoadMap(document.getElementById("events-map"), "@Url.Action("Events", "Maps")", "No approved plantation events with valid coordinates are available.");
+</script>
+}

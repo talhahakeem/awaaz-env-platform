@@ -1,0 +1,19 @@
+@model AdminPlantationIssueMapViewModel
+@using Awaaz.Web.Models.Enums
+@{
+    ViewData["Title"] = "Plantation issues map";
+    ViewData["UseMap"] = true;
+}
+<h1>Plantation issues map</h1>
+<form class="row g-2 align-items-end mb-3" method="get">
+    <div class="col-md-4"><label class="form-label" for="category">Issue category</label><select class="form-select" id="category" name="category"><option value="">All categories</option>@foreach (var category in Model.Categories) { <option selected="@(Model.Category == category ? "selected" : null)">@category</option> }</select></div>
+    <div class="col-md-4"><label class="form-label" for="status">Complaint status</label><select class="form-select" id="status" name="status"><option value="">All statuses</option>@foreach (var item in Enum.GetValues<ComplaintStatus>()) { <option value="@item" selected="@(Model.Status == item ? "selected" : null)">@(item == ComplaintStatus.InReview ? "In Review" : item)</option> }</select></div>
+    <div class="col-md-4"><button class="btn btn-primary" type="submit">Apply filters</button></div>
+</form>
+<div class="alert alert-light border">Orange markers represent plantation issue locations. Missing or invalid coordinates are omitted.</div>
+<div class="map-panel"><div id="plantation-issues-map" class="awaaz-map" aria-label="Plantation issue locations map"></div></div>
+@section Scripts {
+<script>
+    awaazLoadMap(document.getElementById("plantation-issues-map"), "@Url.Action("PlantationIssueMarkers", "Maps")?category=@Uri.EscapeDataString(Model.Category ?? "")&status=@Model.Status", "No plantation issues with valid coordinates match these filters.");
+</script>
+}

@@ -1,0 +1,50 @@
+@model NotificationListViewModel
+@{
+    ViewData["Title"] = "Notifications";
+}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div><h1 class="mb-1">Notifications</h1><p class="text-muted mb-0">@Model.UnreadCount unread notification(s)</p></div>
+    @if (Model.UnreadCount > 0)
+    {
+        <form asp-action="MarkAllAsRead" method="post"><button class="btn btn-outline-primary" type="submit">Mark all as read</button></form>
+    }
+</div>
+@if (Model.Notifications.Count == 0)
+{
+    <div class="alert alert-info">You have no notifications.</div>
+}
+else
+{
+    <div class="list-group">
+        @foreach (var notification in Model.Notifications)
+        {
+            <div class="list-group-item @(notification.IsRead ? string.Empty : "list-group-item-primary")">
+                <div class="d-flex justify-content-between gap-3">
+                    <h2 class="h6 mb-1">@notification.Title</h2>
+                    <small>@notification.CreatedAtUtc.ToLocalTime().ToString("g")</small>
+                </div>
+                <p class="mb-2">@notification.Message</p>
+                @if (notification.RelatedEntityType == "PlantationEvent" && notification.RelatedEntityId.HasValue)
+                {
+                    <a class="btn btn-sm btn-outline-success" asp-controller="PlantationEvents" asp-action="Details" asp-route-id="@notification.RelatedEntityId">Open event</a>
+                }
+                else if (notification.RelatedEntityType == "EvidenceSubmission")
+                {
+                    <a class="btn btn-sm btn-outline-success" asp-controller="PlantationEvents" asp-action="MyRegistrations">Open registrations</a>
+                }
+                else if (notification.RelatedEntityType == "Complaint" && notification.RelatedEntityId.HasValue)
+                {
+                    <a class="btn btn-sm btn-outline-success" asp-controller="NoiseReports" asp-action="Index">Open reports</a>
+                }
+                @if (!notification.IsRead)
+                {
+                    <form class="d-inline" asp-action="MarkAsRead" method="post">
+                        <input type="hidden" name="id" value="@notification.Id" />
+                        <input type="hidden" name="returnUrl" value="@Context.Request.Path" />
+                        <button class="btn btn-sm btn-outline-secondary" type="submit">Mark as read</button>
+                    </form>
+                }
+            </div>
+        }
+    </div>
+}

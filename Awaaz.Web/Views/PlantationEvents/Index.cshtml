@@ -1,0 +1,11 @@
+@model IReadOnlyList<EventDetailsViewModel>
+@{
+    ViewData["Title"] = "Plantation events";
+    ViewData["UseMap"] = true;
+}
+<h1>Plantation events</h1><p class="lead">Join approved community plantation activities.</p>
+<div id="events-map" class="awaaz-map mb-4" aria-label="Approved plantation event locations map"></div>
+<p class="small text-muted">Map tiles © OpenStreetMap contributors. Only approved public plantation events are shown.</p>
+@if (Model.Count == 0) { <div class="alert alert-info">No approved upcoming events are currently available.</div> }
+else { <div class="row g-4">@foreach (var item in Model) { <div class="col-md-6 col-lg-4"><div class="card h-100 shadow-sm"><div class="card-body d-flex flex-column"><h2 class="h5">@item.Title</h2><p class="small text-muted">@item.OrganizationName</p><p>@item.Description</p><p class="small mb-1"><strong>Date:</strong> @item.StartAtUtc.ToLocalTime().ToString("dd MMM yyyy, HH:mm")</p><p class="small"><strong>Location:</strong> @item.LocationDescription</p><div class="mt-auto"><p class="small text-muted">@item.ActiveRegistrationCount / @item.Capacity places filled</p><a class="btn btn-outline-success" asp-action="Details" asp-route-id="@item.Id">View details</a></div></div></div></div> }</div> }
+@section Scripts { <script>awaazLoadMap(document.getElementById("events-map"), "@Url.Action("Events", "Maps")", "No approved plantation events with valid coordinates are available.");</script> }

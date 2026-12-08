@@ -1,0 +1,10 @@
+@model CertificateDetailsViewModel
+@{
+    ViewData["Title"] = "Certificate details";
+}
+<h1>Certificate details</h1>
+<div class="card shadow-sm"><div class="card-body">
+    <h2 class="h4 text-success">@Model.CertificateNumber</h2>
+    <dl class="row mb-0"><dt class="col-sm-3">Volunteer</dt><dd class="col-sm-9">@Model.VolunteerName</dd><dt class="col-sm-3">Event</dt><dd class="col-sm-9">@Model.EventTitle</dd><dt class="col-sm-3">Organization</dt><dd class="col-sm-9">@Model.OrganizationName</dd><dt class="col-sm-3">Event date</dt><dd class="col-sm-9">@Model.EventDateUtc.ToLocalTime().ToString("f")</dd><dt class="col-sm-3">Issue date</dt><dd class="col-sm-9">@Model.IssuedAtUtc.ToLocalTime().ToString("f")</dd></dl>
+    <a class="btn btn-success mt-3" asp-action="Download" asp-route-id="@Model.Id">Download PDF</a>
+</div></div>

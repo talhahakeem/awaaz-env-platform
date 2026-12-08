@@ -1,0 +1,10 @@
+@model PlantationEventInputViewModel
+@{
+    ViewData["Title"] = "Create plantation event";
+}
+<h1>Create plantation event</h1>
+<p class="text-muted">New events are submitted for administrator approval.</p>
+<partial name="_EventForm" model="Model" />
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

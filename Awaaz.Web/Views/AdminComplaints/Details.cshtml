@@ -1,0 +1,17 @@
+@model AdminComplaintReviewViewModel
+@using Awaaz.Web.Models.Enums
+@{ ViewData["Title"] = "Review complaint"; ViewData["UseMap"] = true; }
+<h1>Review @Model.ComplaintReference</h1>
+@if (Model.OriginalFileName is not null) { <p><a asp-action="Photo" asp-route-id="@Model.Id">Open supporting photograph</a></p> }
+<dl class="row"><dt class="col-sm-3">Source</dt><dd class="col-sm-9">@Model.Source</dd><dt class="col-sm-3">Reporter</dt><dd class="col-sm-9">@Model.ReporterName</dd><dt class="col-sm-3">Description</dt><dd class="col-sm-9">@Model.Description</dd><dt class="col-sm-3">Location</dt><dd class="col-sm-9">@Model.LocationDescription (@Model.Latitude, @Model.Longitude)</dd><dt class="col-sm-3">Photo</dt><dd class="col-sm-9">@(Model.OriginalFileName ?? "Not provided")</dd></dl>
+@if (Model.Latitude is >= -90 and <= 90 && Model.Longitude is >= -180 and <= 180 && (Model.Latitude != 0 || Model.Longitude != 0))
+{
+    <div id="complaint-map" class="awaaz-map mb-4" aria-label="Complaint location map"></div>
+}
+<form asp-action="Update" method="post"><input type="hidden" asp-for="Id" /><div asp-validation-summary="ModelOnly" class="text-danger"></div><div class="mb-3"><label asp-for="NewStatus" class="form-label"></label><select asp-for="NewStatus" asp-items="Html.GetEnumSelectList<ComplaintStatus>()" class="form-select"></select></div><div class="mb-3"><label asp-for="Remarks" class="form-label"></label><textarea asp-for="Remarks" class="form-control" rows="4"></textarea><span asp-validation-for="Remarks" class="text-danger"></span></div><fieldset class="border rounded p-3 mb-3"><legend class="float-none w-auto fs-6">Manual referral (required when forwarding)</legend><div class="mb-2"><label asp-for="ReferralAuthority" class="form-label"></label><input asp-for="ReferralAuthority" class="form-control" /></div><div class="mb-2"><label asp-for="ReferralReferenceInput" class="form-label">Referral reference</label><input asp-for="ReferralReferenceInput" class="form-control" /></div><div><label asp-for="ReferralNotesInput" class="form-label">Referral notes</label><textarea asp-for="ReferralNotesInput" class="form-control"></textarea></div></fieldset><button class="btn btn-primary" type="submit">Save review</button></form>
+@section Scripts {
+@if (Model.Latitude is >= -90 and <= 90 && Model.Longitude is >= -180 and <= 180 && (Model.Latitude != 0 || Model.Longitude != 0))
+{
+    <script>awaazMap(document.getElementById("complaint-map"), [{ title: @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Source)), details: @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.LocationDescription)), latitude: @Model.Latitude, longitude: @Model.Longitude, detailsUrl: window.location.pathname, color: "@(Model.Source == "Noise report" ? "#dc3545" : "#fd7e14")" }], "This complaint has no valid map coordinates.");</script>
+}
+}

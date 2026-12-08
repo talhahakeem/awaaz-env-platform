@@ -1,0 +1,20 @@
+@model CertificateListViewModel
+@{
+    ViewData["Title"] = "My certificates";
+}
+<h1>My certificates</h1>
+@if (TempData["StatusMessage"] is string status) { <div class="alert alert-success">@status</div> }
+@if (TempData["ErrorMessage"] is string error) { <div class="alert alert-warning">@error</div> }
+@if (Model.Certificates.Count == 0)
+{
+    <div class="alert alert-info">No certificates are available yet. Certificates require an approved event, within-area GPS check-in, and accepted evidence.</div>
+}
+else
+{
+    <div class="table-responsive"><table class="table table-hover"><thead><tr><th>Certificate number</th><th>Event</th><th>Organization</th><th>Issued</th><th></th></tr></thead><tbody>
+    @foreach (var item in Model.Certificates)
+    {
+        <tr><td>@item.CertificateNumber</td><td>@item.EventTitle</td><td>@item.OrganizationName</td><td>@item.IssuedAtUtc.ToLocalTime().ToString("dd MMM yyyy")</td><td><a class="btn btn-sm btn-outline-primary" asp-action="Details" asp-route-id="@item.Id">Details</a> <a class="btn btn-sm btn-success" asp-action="Download" asp-route-id="@item.Id">Download PDF</a></td></tr>
+    }
+    </tbody></table></div>
+}

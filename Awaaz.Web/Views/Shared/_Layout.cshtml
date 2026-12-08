@@ -1,0 +1,111 @@
+﻿@{
+    var useMap = ViewData["UseMap"] is true;
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"] - Awaaz App</title>
+    <script type="importmap"></script>
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    @if (useMap)
+    {
+        <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+              integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+              crossorigin="" />
+    }
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/Awaaz.Web.styles.css" asp-append-version="true" />
+</head>
+<body>
+    <header class="site-header">
+        <nav class="navbar navbar-expand-lg navbar-light">
+            <div class="container">
+                <a class="navbar-brand d-flex align-items-center gap-2" asp-area="" asp-controller="Home" asp-action="Index" aria-label="Awaaz home"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 40 40" fill="none"><path d="M20 33V20m0 5c-7.2 0-12-4.6-12-11 7.4 0 12 3.6 12 11Zm0-5c0-7.2 4.6-12 12-12 0 7.4-3.6 12-12 12Z" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M13 33h14" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></span><span class="brand-wordmark">Awaaz<span class="brand-period">.</span><small>COMMUNITY IN ACTION</small></span></a>
+                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarSupportedContent" aria-controls="navbarSupportedContent"
+                        aria-expanded="false" aria-label="Toggle navigation">
+                    <span class="navbar-toggler-icon"></span>
+                </button>
+                <div class="navbar-collapse collapse" id="navbarSupportedContent">
+                    <ul class="navbar-nav me-auto align-items-lg-center">
+                        <li class="nav-item">
+                            <a class="nav-link" asp-area="" asp-controller="Home" asp-action="Index">Home</a>
+                        </li>
+                        <li class="nav-item"><a class="nav-link" asp-controller="PlantationEvents" asp-action="Index">Plantation events</a></li>
+                        <li class="nav-item"><a class="nav-link" asp-controller="Awareness" asp-action="Index">Awareness</a></li>
+                        <li class="nav-item"><a class="nav-link" asp-controller="Maps" asp-action="EventsPage">Explore map</a></li>
+                    </ul>
+                    <ul class="navbar-nav align-items-lg-center gap-lg-2">
+                        @if (User.Identity?.IsAuthenticated == true)
+                        {
+                            <li class="nav-item">
+                                @if (User.IsInRole("Admin"))
+                                {
+                                    <a class="nav-link" asp-controller="Dashboard" asp-action="Admin">Dashboard</a>
+                                }
+                                else if (User.IsInRole("Organization"))
+                                {
+                                    <a class="nav-link" asp-controller="Dashboard" asp-action="Organization">Dashboard</a>
+                                }
+                                else
+                                {
+                                    <a class="nav-link" asp-controller="Dashboard" asp-action="Volunteer">Dashboard</a>
+                                }
+                            </li>
+                            @if (User.IsInRole("Admin"))
+                            {
+                                <li class="nav-item"><a class="nav-link" asp-controller="AdminEvents" asp-action="Index">Review events</a></li>
+                                <li class="nav-item"><a class="nav-link" asp-controller="AdminComplaints" asp-action="Index">Complaints</a></li>
+                            }
+                            else if (User.IsInRole("Organization"))
+                            {
+                                <li class="nav-item"><a class="nav-link" asp-controller="OrganizationEvents" asp-action="Index">My events</a></li>
+                            }
+                            else if (User.IsInRole("Volunteer"))
+                            {
+                                <li class="nav-item"><a class="nav-link" asp-controller="PlantationEvents" asp-action="MyRegistrations">My registrations</a></li>
+                                <li class="nav-item"><a class="nav-link" asp-controller="Certificates" asp-action="Index">Certificates</a></li>
+                            }
+                            <li class="nav-item"><vc:notification-bell></vc:notification-bell></li>
+                            <li class="nav-item">
+                                <form asp-controller="Account" asp-action="Logout" method="post" class="d-inline">
+                                    <button type="submit" class="btn btn-link nav-link">Sign out</button>
+                                </form>
+                            </li>
+                        }
+                        else
+                        {
+                            <li class="nav-item"><a class="nav-link" asp-controller="Account" asp-action="Login">Sign in</a></li>
+                            <li class="nav-item"><a class="btn btn-success btn-sm px-3" asp-controller="Account" asp-action="RegisterVolunteer">Join community</a></li>
+                        }
+                        <li class="nav-item d-none d-xl-block"><a class="nav-link" asp-controller="Certificates" asp-action="Verify">Verify certificate</a></li>
+                    </ul>
+                </div>
+            </div>
+        </nav>
+    </header>
+    <div class="container page-shell">
+        <main role="main" class="pb-3">
+            @RenderBody()
+        </main>
+    </div>
+
+    <footer class="site-footer">
+        <div class="container">
+            <div class="row g-4 align-items-center"><div class="col-md-7"><a class="footer-brand" asp-controller="Home" asp-action="Index"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 40 40" fill="none"><path d="M20 33V20m0 5c-7.2 0-12-4.6-12-11 7.4 0 12 3.6 12 11Zm0-5c0-7.2 4.6-12 12-12 0 7.4-3.6 12-12 12Z" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M13 33h14" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></span><strong>Awaaz.</strong></a><p class="mb-0 mt-2">Your voice for a greener, healthier community.</p></div><div class="col-md-5 text-md-end"><a asp-controller="Home" asp-action="Privacy">Privacy</a><span class="mx-2">·</span><span>© 2026 Awaaz App</span></div></div>
+        </div>
+    </footer>
+    <script src="~/lib/jquery/dist/jquery.min.js"></script>
+    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="~/js/site.js" asp-append-version="true"></script>
+    @if (useMap)
+    {
+        <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+                integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+                crossorigin=""></script>
+        <script src="~/js/maps.js" asp-append-version="true"></script>
+    }
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

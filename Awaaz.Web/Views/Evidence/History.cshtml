@@ -1,0 +1,8 @@
+@model EvidenceHistoryViewModel
+@{
+    ViewData["Title"] = "Evidence history";
+}
+<h1>Evidence history</h1><p class="text-muted">@Model.EventTitle</p>
+@if (TempData["StatusMessage"] is string status) { <div class="alert alert-success">@status</div> }
+@if (Model.Items.Count == 0) { <div class="alert alert-info">No evidence has been submitted for this registration.</div> }
+else { <div class="table-responsive"><table class="table table-hover"><thead><tr><th>File</th><th>Status</th><th>Submitted</th><th>Review</th><th></th></tr></thead><tbody>@foreach (var item in Model.Items) { <tr><td>@item.OriginalFileName</td><td>@item.Status</td><td>@item.SubmittedAtUtc.ToLocalTime().ToString("dd MMM yyyy")</td><td>@item.ReviewRemarks</td><td><a asp-action="Download" asp-route-id="@item.Id">Open</a></td></tr> }</tbody></table></div> }

@@ -1,0 +1,10 @@
+@{
+    ViewData["Title"] = "Access denied";
+}
+<div class="empty-state access-state">
+    <div class="feature-icon icon-sound mx-auto">!</div>
+    <span class="eyebrow d-block mt-4">Permission required</span>
+    <h1 class="mt-2">This space is restricted.</h1>
+    <p class="lead text-muted">Your account does not have permission to access this page.</p>
+    <a asp-controller="Home" asp-action="Index" class="btn btn-success">Return home</a>
+</div>

@@ -1,0 +1,119 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_VERSION: "10.0.x"
+  SOLUTION_PATH: "AwaazApp.sln"
+  PROJECT_PATH: "Awaaz.Web/Awaaz.Web.csproj"
+
+jobs:
+  build-and-test:
+    name: Restore, build, and test
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+          cache: true
+          cache-dependency-path: "**/packages.lock.json"
+
+      - name: Restore solution
+        run: dotnet restore "$SOLUTION_PATH"
+
+      - name: Build solution
+        run: dotnet build "$SOLUTION_PATH" --configuration Release --no-restore
+
+      - name: Discover test projects
+        id: test-projects
+        shell: bash
+        run: |
+          mapfile -t projects < <(find . -name '*Tests.csproj' -o -name '*Test.csproj')
+          if [ "${#projects[@]}" -eq 0 ]; then
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "No test projects found; automated tests will be skipped."
+          else
+            {
+              echo "exists=true"
+              echo 'projects<<EOF'
+              printf '%s\n' "${projects[@]}"
+              echo 'EOF'
+            } >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run automated tests
+        if: steps.test-projects.outputs.exists == 'true'
+        shell: bash
+        run: |
+          while IFS= read -r project; do
+            dotnet test "$project" --configuration Release --no-restore --no-build
+          done <<< '${{ steps.test-projects.outputs.projects }}'
+
+      - name: Publish test summary
+        if: always()
+        shell: bash
+        run: |
+          if [ "${{ steps.test-projects.outputs.exists }}" = "true" ]; then
+            echo "Automated test projects were discovered and executed." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No automated test projects exist in this solution; no tests were executed." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  publish-validation:
+    name: Validate release publish
+    runs-on: ubuntu-latest
+    needs: build-and-test
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+          cache: true
+          cache-dependency-path: "**/packages.lock.json"
+
+      - name: Restore solution
+        run: dotnet restore "$SOLUTION_PATH"
+
+      - name: Publish MVC application
+        run: dotnet publish "$PROJECT_PATH" --configuration Release --no-restore --output ./artifacts/publish
+
+      - name: Verify publish output
+        shell: bash
+        run: |
+          test -f ./artifacts/publish/Awaaz.Web.dll
+          if find ./artifacts/publish -type f \( -name '*.mdf' -o -name '*.ldf' -o -name 'appsettings.Local.json' \) | grep -q .; then
+            echo "Publish output contains a local database or local configuration file."
+            exit 1
+          fi
+          echo "Publish output verified without local database files or local configuration."
+          {
+            echo "### Release publish"
+            echo ""
+            echo "The MVC application published successfully and the output passed local-file checks."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload publish artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: awaaz-web-release
+          path: artifacts/publish
+          if-no-files-found: error
