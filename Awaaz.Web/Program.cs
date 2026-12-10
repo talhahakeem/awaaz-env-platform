@@ -27,6 +27,7 @@ if (keyVaultEnabled)
 
 // Add services to the container.
 builder.Services.AddControllersWithViews();
+builder.Services.AddMemoryCache();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddRateLimiter(options =>
 {
@@ -95,7 +96,12 @@ var connectionString = builder.Configuration.GetConnectionString("DefaultConnect
         "The 'DefaultConnection' connection string is not configured.");
 
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
-    options.UseSqlServer(connectionString));
+    options.UseSqlServer(connectionString, sqlOptions =>
+        sqlOptions.EnableRetryOnFailure(
+            maxRetryCount: 6,
+            maxRetryDelay: TimeSpan.FromSeconds(10),
+            errorNumbersToAdd: null)
+            .CommandTimeout(60)));
 
 builder.Services
     .AddIdentity<ApplicationUser, IdentityRole<Guid>>()

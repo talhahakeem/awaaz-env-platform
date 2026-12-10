@@ -1,0 +1,19 @@
+name: Keep Awaaz App and Azure SQL warm
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  warm-up:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check readiness and warm the application
+        run: >-
+          curl --retry 3 --retry-delay 10 --max-time 60 -fsS
+          https://awaaz-env-platform-7f193-d0fweeh0h9hddzee.eastasia-01.azurewebsites.net/health/ready

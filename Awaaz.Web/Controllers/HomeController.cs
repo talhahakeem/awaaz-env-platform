@@ -5,12 +5,40 @@ using Awaaz.Web.Models.ViewModels;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Awaaz.Web.Models;
+using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Logging;
 
 namespace Awaaz.Web.Controllers;
 
-public sealed class HomeController(ApplicationDbContext dbContext) : Controller
+public sealed class HomeController(
+    ApplicationDbContext dbContext,
+    IMemoryCache memoryCache,
+    ILogger<HomeController> logger) : Controller
 {
+    private const string LandingPageCacheKey = "home:landing-summary:v1";
+
     public async Task<IActionResult> Index()
+    {
+        try
+        {
+            var model = await memoryCache.GetOrCreateAsync(LandingPageCacheKey, async entry =>
+            {
+                entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(3);
+                return await LoadHomePageAsync();
+            });
+
+            return View(model ?? new HomeViewModel());
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            // Keep transient database details out of the response and logs; a later
+            // request can retry once Azure SQL has completed its serverless resume.
+            logger.LogWarning("Home page data was unavailable; rendering the landing page with empty defaults.");
+            return View(new HomeViewModel());
+        }
+    }
+
+    private async Task<HomeViewModel> LoadHomePageAsync()
     {
         var now = DateTime.UtcNow;
         var model = new HomeViewModel
@@ -58,7 +86,7 @@ public sealed class HomeController(ApplicationDbContext dbContext) : Controller
                 .ToListAsync()
         };
 
-        return View(model);
+        return model;
     }
 
     public IActionResult Privacy()
