@@ -208,7 +208,9 @@ internal sealed class TestApplicationFactory : WebApplicationFactory<Program>
             new Dictionary<string, string?>
             {
                 ["ConnectionStrings:DefaultConnection"] = "Server=(local);Database=AwaazTests;Trusted_Connection=True;",
-                ["Storage:Provider"] = "Local"
+                ["Storage:Provider"] = "Local",
+                ["Ai:GeminiApiKey"] = "",
+                ["GEMINI_API_KEY"] = ""
             }));
         builder.ConfigureTestServices(services =>
         {

@@ -14,11 +14,7 @@ namespace Awaaz.Web.Controllers;
 public sealed class PlantationIssuesController(ApplicationDbContext db, IProtectedFileStorage storage, ILogger<PlantationIssuesController> logger) : Controller
 {
     private const long MultipartLimit = 52_559_872;
-    private static readonly string[] Categories =
-    [
-        "Neglected or dying plants", "Illegal tree cutting",
-        "Areas requiring plantation", "Damaged plantation sites"
-    ];
+    private static IReadOnlyList<string> Categories => PlantationIssueInputViewModel.Categories;
 
     [HttpGet]
     public IActionResult Create() { ViewData["Categories"] = Categories; return View(new PlantationIssueInputViewModel()); }

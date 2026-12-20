@@ -29,6 +29,12 @@ public sealed class NoiseReportInputViewModel : IValidatableObject
 
 public sealed class PlantationIssueInputViewModel : IValidatableObject
 {
+    public static IReadOnlyList<string> Categories { get; } =
+    [
+        "Neglected or dying plants", "Illegal tree cutting",
+        "Areas requiring plantation", "Damaged plantation sites"
+    ];
+
     [Required, StringLength(200)]
     [Display(Name = "Issue category")]
     public string Title { get; set; } = string.Empty;

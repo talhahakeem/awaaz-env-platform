@@ -1,0 +1,29 @@
+<div class="eco-widget d-print-none" hidden>
+    <button class="eco-launch" aria-haspopup="dialog" aria-controls="eco-dialog" aria-label="Open AAWAZ Eco-Assistant" type="button">
+        <svg class="icon" aria-hidden="true"><use href="#eco-chat"/></svg><span>Ask AAWAZ</span>
+    </button>
+    <dialog id="eco-dialog" aria-labelledby="eco-title">
+        <header class="eco-head">
+            <span class="eco-mark"><svg class="icon" aria-hidden="true"><use href="#eco-chat"/></svg></span>
+            <div><h2 id="eco-title">Eco-Assistant</h2><span>AAWAZ community guide</span></div>
+            <button type="button" aria-label="Close assistant" class="btn-close btn-close-white"></button>
+        </header>
+        <div class="eco-scroll" tabindex="0" aria-label="Conversation">
+            <div class="eco-intro">Where would you like to start?</div>
+            <div class="eco-prompts">
+                <button type="button"><svg class="icon" aria-hidden="true"><use href="#leaf"/></svg>Upcoming plantation events</button>
+                <button type="button"><svg class="icon" aria-hidden="true"><use href="#award"/></svg>How do certificates work?</button>
+                <button type="button"><svg class="icon" aria-hidden="true"><use href="#voice"/></svg>How do I file a complaint?</button>
+            </div>
+            <div class="eco-log" role="log" aria-label="Messages" aria-live="polite"></div>
+            <div class="eco-typing" role="status" hidden><span></span><span></span><span></span> Finding an answer…</div>
+        </div>
+        <form asp-controller="Ai" asp-action="Chat" method="post" class="eco-compose">
+            <div>
+                <input aria-label="Ask the Eco-Assistant" placeholder="Ask about AAWAZ…" maxlength="600" autocomplete="off" required autofocus />
+                <button type="submit" aria-label="Send question"><svg class="icon" aria-hidden="true"><use href="#send"/></svg></button>
+            </div>
+            <small>Questions may go to Gemini. Leave out personal details. <a asp-controller="Home" asp-action="Privacy">Privacy</a></small>
+        </form>
+    </dialog>
+</div>

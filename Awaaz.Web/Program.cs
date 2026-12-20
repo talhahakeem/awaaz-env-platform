@@ -4,6 +4,8 @@ using Awaaz.Web.Data;
 using Awaaz.Web.Models;
 using Awaaz.Web.Security;
 using Awaaz.Web.Services;
+using Awaaz.Web.Services.Ai;
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -29,6 +31,19 @@ if (keyVaultEnabled)
 builder.Services.AddControllersWithViews(options => options.Filters.Add(new Microsoft.AspNetCore.Mvc.AutoValidateAntiforgeryTokenAttribute()));
 builder.Services.AddMemoryCache();
 builder.Services.AddScoped<HomeSummary>();
+builder.Services.AddScoped<EcoAssistant>();
+builder.Services.AddScoped<ComplaintTriage>();
+builder.Services.AddScoped<ContentWriter>();
+builder.Services.AddHttpClient<IGeminiAiService, GeminiAiService>(client =>
+{
+    client.BaseAddress = new Uri("https://generativelanguage.googleapis.com/v1beta/");
+    client.Timeout = TimeSpan.FromSeconds(7);
+    client.MaxResponseContentBufferSize = 64 * 1024;
+}).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+{
+    AllowAutoRedirect = false,
+    UseCookies = false
+}).RedactLoggedHeaders(["x-goog-api-key"]);
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddRateLimiter(options =>
 {
@@ -39,6 +54,18 @@ builder.Services.AddRateLimiter(options =>
         await context.HttpContext.Response.WriteAsync(
             "Too many requests. Please wait a moment and try again.", cancellationToken);
     };
+    options.AddPolicy("Ai", context =>
+    {
+        var id = context.User.FindFirstValue(ClaimTypes.NameIdentifier);
+        var partition = context.User.Identity?.IsAuthenticated == true && !string.IsNullOrEmpty(id)
+            ? $"user:{id}" : $"ip:{context.Connection.RemoteIpAddress}";
+        return RateLimitPartition.GetFixedWindowLimiter(partition, _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 8,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0
+        });
+    });
     options.AddPolicy("Sensitive", context => RateLimitPartition.GetFixedWindowLimiter(
         context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions
@@ -219,9 +246,8 @@ app.UseWhen(context => HttpMethods.IsGet(context.Request.Method) &&
     context.Request.GetTypedHeaders().Accept?.Any(x => x.MediaType == "text/html") == true,
     branch => branch.UseStatusCodePagesWithReExecute("/Home/Status", "?code={0}"));
 app.UseRouting();
-app.UseRateLimiter();
-
 app.UseAuthentication();
+app.UseRateLimiter();
 app.UseAuthorization();
 
 app.MapStaticAssets();

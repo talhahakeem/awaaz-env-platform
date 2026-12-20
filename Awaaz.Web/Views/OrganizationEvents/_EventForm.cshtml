@@ -4,6 +4,7 @@
     <div asp-validation-summary="All" class="text-danger"></div>
     <div class="mb-3"><label asp-for="Title" class="form-label"></label><input asp-for="Title" class="form-control" /><span asp-validation-for="Title" class="text-danger"></span></div>
     <div class="mb-3"><label asp-for="Description" class="form-label"></label><textarea asp-for="Description" rows="4" class="form-control"></textarea><span asp-validation-for="Description" class="text-danger"></span></div>
+    <partial name="_AiHelper" model='"event"' />
     <p class="form-text">Enter the start and end times in UTC.</p>
     <div class="row"><div class="col-md-6 mb-3"><label asp-for="StartAtUtc" class="form-label"></label><input asp-for="StartAtUtc" type="datetime-local" asp-format="{0:yyyy-MM-ddTHH:mm}" step="60" class="form-control" /><span asp-validation-for="StartAtUtc" class="text-danger"></span></div><div class="col-md-6 mb-3"><label asp-for="EndAtUtc" class="form-label"></label><input asp-for="EndAtUtc" type="datetime-local" asp-format="{0:yyyy-MM-ddTHH:mm}" step="60" class="form-control" /><span asp-validation-for="EndAtUtc" class="text-danger"></span></div></div>
     <div class="mb-3"><label asp-for="LocationDescription" class="form-label"></label><textarea asp-for="LocationDescription" rows="2" class="form-control"></textarea><span asp-validation-for="LocationDescription" class="text-danger"></span></div>

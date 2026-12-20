@@ -1,0 +1,20 @@
+@model string
+@{
+    var triage = Model is "noise" or "plantation";
+    var endpoint = triage ? "Triage" : Model == "event" ? "EventDraft" : "CampaignDraft";
+}
+<div class="eco-helper d-print-none" data-helper="@Model" data-endpoint="@Url.Action(endpoint, "Ai")" hidden>
+    @if (Model == "campaign")
+    {
+        <label class="form-label" for="draft-area">Location for this draft (optional)</label>
+        <input id="draft-area" class="form-control mb-2" maxlength="500" placeholder="Neighborhood or city" />
+    }
+    <button type="button" class="eco-suggest" aria-controls="eco-result">
+        <svg class="icon" aria-hidden="true"><use href="#spark"/></svg>
+        @(triage ? "Suggest Category & Priority (AI)" : "Generate with AI")
+    </button>
+    <small>@(triage ? "Only topic keywords go to Gemini. Nearby reports are compared locally."
+        : "Review the draft before using it. Title, place and schedule may go to Gemini.")</small>
+    <div class="eco-feedback" role="status"></div>
+    <div class="eco-result" id="eco-result" aria-live="polite" hidden></div>
+</div>

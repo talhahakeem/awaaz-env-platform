@@ -64,6 +64,7 @@ document.querySelector("#locate")?.addEventListener("click", event => {
     navigator.geolocation.getCurrentPosition(({coords}) => {
         document.getElementById("Latitude").value = coords.latitude.toFixed(6);
         document.getElementById("Longitude").value = coords.longitude.toFixed(6);
+        document.getElementById("Latitude").dispatchEvent(new Event("input", { bubbles: true }));
         feedback.textContent = "Location added. Check the coordinates before submitting.";
         button.disabled = false;
     }, fail, { timeout: 10000, enableHighAccuracy: true });
