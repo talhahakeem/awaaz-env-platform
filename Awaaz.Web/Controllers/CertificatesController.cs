@@ -1,6 +1,5 @@
 using System.Security.Claims;
 using Awaaz.Web.Data;
-using Awaaz.Web.Models.Entities;
 using Awaaz.Web.Models.Enums;
 using Awaaz.Web.Models.ViewModels;
 using Awaaz.Web.Services;
@@ -12,16 +11,30 @@ namespace Awaaz.Web.Controllers;
 
 public sealed class CertificatesController(
     ApplicationDbContext dbContext,
-    CertificatePdfService pdfService,
     IProtectedFileStorage storage,
-    INotificationService notifications,
-    IAuditService audit,
-    ILogger<CertificatesController> logger) : Controller
+    CertificateIssuanceService issuance) : Controller
 {
     [Authorize(Roles = "Volunteer")]
     public async Task<IActionResult> Index()
     {
         var userId = GetUserId();
+        // Reconcile eligible participation saved before automatic issuance was introduced,
+        // and retry deferred storage failures without changing eligibility or the schema.
+        var unissued = await dbContext.PlantationRegistrations.AsNoTracking()
+            .Where(x => x.VolunteerUserId == userId && x.Certificate == null &&
+                x.RegistrationStatus != PlantationRegistrationStatus.Cancelled &&
+                x.PlantationEvent.ApprovalStatus == PlantationEventApprovalStatus.Approved &&
+                x.AttendanceCheckIn != null && x.AttendanceCheckIn.GpsResult == GpsResult.WithinExpectedArea &&
+                x.EvidenceSubmissions.Any(e => e.EvidenceStatus == EvidenceStatus.Accepted))
+            .OrderBy(x => x.RegisteredAtUtc).Select(x => x.Id).Take(20).ToListAsync();
+        foreach (var registrationId in unissued)
+        {
+            if (await issuance.TryIssueAsync(registrationId, User) is null)
+            {
+                TempData["ErrorMessage"] = "Some eligible certificates could not be issued yet. Please retry from My registrations.";
+                break;
+            }
+        }
         var certificates = await dbContext.Certificates.AsNoTracking()
             .Where(x => x.PlantationRegistration.VolunteerUserId == userId)
             .OrderByDescending(x => x.IssuedAtUtc)
@@ -44,7 +57,6 @@ public sealed class CertificatesController(
     public async Task<IActionResult> Generate(Guid registrationId)
     {
         var userId = GetUserId();
-
 
         var registration = await dbContext.PlantationRegistrations.AsNoTracking()
             .Include(x => x.PlantationEvent)
@@ -72,52 +84,13 @@ public sealed class CertificatesController(
             return RedirectToAction("MyRegistrations", "PlantationEvents");
         }
 
-        var issuedAtUtc = DateTime.UtcNow;
-        var certificateNumber = $"AWAAZ-{issuedAtUtc:yyyy}-{Guid.NewGuid():N}".ToUpperInvariant();
-        var pdf = pdfService.Generate(
-            registration.VolunteerUser.FullName,
-            registration.PlantationEvent.Title,
-            registration.PlantationEvent.StartAtUtc,
-            registration.PlantationEvent.OrganizationProfile.OrganizationName,
-            certificateNumber,
-            issuedAtUtc);
-
-        await using var pdfStream = new MemoryStream(pdf);
-        var stored = await storage.SaveAsync(
-            pdfStream, ".pdf", $"{certificateNumber}.pdf", "application/pdf", pdf.LongLength,
-            HttpContext.RequestAborted);
-
-        var certificate = new Certificate
+        var certificateId = await issuance.TryIssueAsync(registrationId, User);
+        if (certificateId is null)
         {
-            Id = Guid.NewGuid(),
-            PlantationRegistrationId = registrationId,
-            CertificateNumber = certificateNumber,
-            StorageKey = stored.StorageKey,
-            IssuedAtUtc = issuedAtUtc,
-            IssuedByUserId = userId
-        };
-        dbContext.Certificates.Add(certificate);
-        audit.Add("CertificateIssued", "Certificate", certificate.Id,
-            "Participation certificate issued after eligibility checks.", User);
-        // Save certificate and audit together. The unique registration index arbitrates concurrent requests.
-        try
-        {
-            await ProtectedUploadCleanup.PersistWithCompensationAsync(storage, stored.StorageKey,
-                () => dbContext.SaveChangesAsync(HttpContext.RequestAborted), logger, CancellationToken.None);
+            TempData["ErrorMessage"] = "Your participation is eligible. Certificate creation is temporarily unavailable; please try again.";
+            return RedirectToAction("MyRegistrations", "PlantationEvents");
         }
-        catch (DbUpdateException ex) when (ex.InnerException is Microsoft.Data.SqlClient.SqlException { Number: 2601 or 2627 })
-        {
-            var winner = await dbContext.Certificates.AsNoTracking()
-                .SingleOrDefaultAsync(x => x.PlantationRegistrationId == registrationId);
-            if (winner is null) throw;
-            return RedirectToAction(nameof(Details), new { id = winner.Id });
-        }
-        await notifications.CreateAsync(userId, "CertificateIssued",
-            "Certificate issued",
-            $"Your certificate for \"{registration.PlantationEvent.Title}\" is ready.",
-            "Certificate", certificate.Id);
-        TempData["StatusMessage"] = "Your certificate was generated successfully.";
-        return RedirectToAction(nameof(Details), new { id = certificate.Id });
+        return RedirectToAction(nameof(Details), new { id = certificateId });
     }
 
     [Authorize]

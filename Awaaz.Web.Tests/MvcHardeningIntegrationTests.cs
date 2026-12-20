@@ -4,6 +4,7 @@ using Awaaz.Web.Data;
 using Awaaz.Web.Models.Entities;
 using Awaaz.Web.Models.Enums;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -211,6 +212,7 @@ internal sealed class TestApplicationFactory : WebApplicationFactory<Program>
             }));
         builder.ConfigureTestServices(services =>
         {
+            services.AddDataProtection().UseEphemeralDataProtectionProvider();
             services.RemoveAll<DbContextOptions<ApplicationDbContext>>();
             services.RemoveAll<IDbContextOptionsConfiguration<ApplicationDbContext>>();
             services.AddDbContext<ApplicationDbContext>(options => options.UseInMemoryDatabase(databaseName));
@@ -243,12 +245,12 @@ internal sealed class TestAuthenticationHandler(
 
         var claims = new[]
         {
-            new Claim(ClaimTypes.NameIdentifier, role.ToString() switch
+            new Claim(ClaimTypes.NameIdentifier, Request.Headers["X-Test-User"].FirstOrDefault() ?? (role.ToString() switch
             {
                 "Organization" => "f0000000-0000-0000-0000-000000000001",
                 "Volunteer" => "f0000000-0000-0000-0000-000000000002",
                 _ => "f0000000-0000-0000-0000-000000000003"
-            }),
+            })),
             new Claim(ClaimTypes.Name, "Integration test user"),
             new Claim(ClaimTypes.Role, role.ToString())
         };

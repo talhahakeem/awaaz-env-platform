@@ -1,0 +1,25 @@
+@model ParticipationProgressViewModel
+<div class="participation-progress">
+    <p class="small mb-2" role="status">@Model.Message</p>
+    @if (Model.CertificateId.HasValue)
+    {
+        <a class="btn btn-sm btn-success" asp-controller="Certificates" asp-action="Details" asp-route-id="@Model.CertificateId">View Certificate</a>
+    }
+    else if (Model.Status != PlantationRegistrationStatus.Cancelled && Model.Approval == PlantationEventApprovalStatus.Approved)
+    {
+        if (Model.Gps != GpsResult.WithinExpectedArea && DateTime.UtcNow <= Model.EndAtUtc)
+        {
+            <a class="btn btn-sm btn-outline-success" asp-controller="Attendance" asp-action="CheckIn" asp-route-registrationId="@Model.RegistrationId">GPS check-in</a>
+        }
+        else if (Model.Gps == GpsResult.WithinExpectedArea && Model.AcceptedEvidence)
+        {
+            <form method="post" asp-controller="Certificates" asp-action="Generate" asp-route-registrationId="@Model.RegistrationId">
+                <button type="submit" class="btn btn-sm btn-success">Issue certificate / retry</button>
+            </form>
+        }
+        if (!Model.AcceptedEvidence)
+        {
+            <a class="btn btn-sm btn-outline-primary" asp-controller="Evidence" asp-action="Upload" asp-route-registrationId="@Model.RegistrationId">Upload evidence</a>
+        }
+    }
+</div>

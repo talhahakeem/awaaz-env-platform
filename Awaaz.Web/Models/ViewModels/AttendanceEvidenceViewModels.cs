@@ -15,6 +15,7 @@ public sealed class CheckInViewModel
     public GpsResult? ExistingResult { get; init; }
     public decimal? Latitude { get; set; }
     public decimal? Longitude { get; set; }
+    [StringLength(1000)]
     public string? Notes { get; set; }
 }
 
@@ -30,6 +31,7 @@ public sealed class EvidenceUploadViewModel
 
 public sealed class EvidenceHistoryViewModel
 {
+    public ParticipationProgressViewModel Progress { get; init; } = new();
     public Guid RegistrationId { get; init; }
     public string EventTitle { get; init; } = string.Empty;
     public IReadOnlyList<EvidenceHistoryItemViewModel> Items { get; init; } = [];

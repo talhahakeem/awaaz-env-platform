@@ -16,13 +16,15 @@ public sealed class PlantationEventInputViewModel : IValidatableObject
     [Required, StringLength(4000)]
     public string Description { get; set; } = string.Empty;
 
+    private DateTime startAtUtc;
     [Required]
     [Display(Name = "Start date and time")]
-    public DateTime StartAtUtc { get; set; }
+    public DateTime StartAtUtc { get => startAtUtc; set => startAtUtc = Awaaz.Web.Services.WorkflowRules.UtcMinute(value); }
 
+    private DateTime endAtUtc;
     [Required]
     [Display(Name = "End date and time")]
-    public DateTime EndAtUtc { get; set; }
+    public DateTime EndAtUtc { get => endAtUtc; set => endAtUtc = Awaaz.Web.Services.WorkflowRules.UtcMinute(value); }
 
     [Required, StringLength(500)]
     [Display(Name = "Location and address")]
@@ -40,6 +42,8 @@ public sealed class PlantationEventInputViewModel : IValidatableObject
 
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
+        if (!Awaaz.Web.Services.WorkflowRules.IsValidCoordinates(Latitude, Longitude))
+            yield return new ValidationResult("Choose a valid event location.", [nameof(Latitude), nameof(Longitude)]);
         if (EndAtUtc <= StartAtUtc)
         {
             yield return new ValidationResult(
@@ -157,6 +161,7 @@ public sealed class VolunteerRegistrationListViewModel
 
 public sealed class VolunteerRegistrationItemViewModel
 {
+    public ParticipationProgressViewModel Progress { get; init; } = new();
     public Guid? CertificateId { get; init; }
     public bool EligibleForCertificate { get; init; }
     public Guid RegistrationId { get; init; }

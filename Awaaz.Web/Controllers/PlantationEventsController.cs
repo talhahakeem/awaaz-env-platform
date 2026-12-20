@@ -198,6 +198,15 @@ public sealed class PlantationEventsController(ApplicationDbContext dbContext, I
             .OrderByDescending(x => x.RegisteredAtUtc)
             .Select(x => new VolunteerRegistrationItemViewModel
             {
+                Progress = new ParticipationProgressViewModel
+                {
+                    RegistrationId = x.Id, CertificateId = x.Certificate == null ? null : x.Certificate.Id,
+                    Status = x.RegistrationStatus, Approval = x.PlantationEvent.ApprovalStatus,
+                    Gps = x.AttendanceCheckIn == null ? null : x.AttendanceCheckIn.GpsResult,
+                    AcceptedEvidence = x.EvidenceSubmissions.Any(e => e.EvidenceStatus == EvidenceStatus.Accepted),
+                    PendingEvidence = x.EvidenceSubmissions.Any(e => e.EvidenceStatus == EvidenceStatus.Pending),
+                    EndAtUtc = x.PlantationEvent.EndAtUtc
+                },
                 RegistrationId = x.Id,
                 EventId = x.PlantationEventId,
                 EventTitle = x.PlantationEvent.Title,

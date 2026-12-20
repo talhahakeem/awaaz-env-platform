@@ -14,6 +14,7 @@ public sealed class EvidenceController(
     ApplicationDbContext dbContext,
     IProtectedFileStorage storage,
     INotificationService notifications,
+    CertificateIssuanceService issuance,
     ILogger<EvidenceController> logger) : Controller
 {
     private const long MultipartLimit = 52_559_872;
@@ -89,6 +90,15 @@ public sealed class EvidenceController(
             .Where(x => x.Id == registrationId && x.VolunteerUserId == GetUserId())
             .Select(x => new EvidenceHistoryViewModel
             {
+                Progress = new ParticipationProgressViewModel
+                {
+                    RegistrationId = x.Id, CertificateId = x.Certificate == null ? null : x.Certificate.Id,
+                    Status = x.RegistrationStatus, Approval = x.PlantationEvent.ApprovalStatus,
+                    Gps = x.AttendanceCheckIn == null ? null : x.AttendanceCheckIn.GpsResult,
+                    AcceptedEvidence = x.EvidenceSubmissions.Any(e => e.EvidenceStatus == EvidenceStatus.Accepted),
+                    PendingEvidence = x.EvidenceSubmissions.Any(e => e.EvidenceStatus == EvidenceStatus.Pending),
+                    EndAtUtc = x.PlantationEvent.EndAtUtc
+                },
                 RegistrationId = x.Id,
                 EventTitle = x.PlantationEvent.Title,
                 Items = x.EvidenceSubmissions.OrderByDescending(e => e.SubmittedAtUtc)
@@ -194,6 +204,8 @@ public sealed class EvidenceController(
         evidence.ReviewedByUserId = GetUserId();
         evidence.ReviewedAtUtc = DateTime.UtcNow;
         await dbContext.SaveChangesAsync();
+        if (model.Status == EvidenceStatus.Accepted)
+            await issuance.TryIssueAsync(evidence.PlantationRegistrationId, User);
         var outcome = model.Status == EvidenceStatus.Accepted ? "accepted" : "rejected";
         var reason = evidence.ReviewRemarks is null ? string.Empty : $" Reason: {evidence.ReviewRemarks}";
         await notifications.CreateAsync(evidence.SubmittedByUserId, $"Evidence{model.Status}",

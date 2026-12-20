@@ -174,6 +174,8 @@ else
 builder.Services.AddScoped<INotificationService, NotificationService>();
 builder.Services.AddScoped<IAuditService, AuditService>();
 builder.Services.AddSingleton<CertificatePdfService>();
+builder.Services.AddScoped<CertificateIssuanceService>();
+builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<EventCoverStore>();
 QuestPDF.Settings.License = QuestPDF.Infrastructure.LicenseType.Community;
 

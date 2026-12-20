@@ -11,7 +11,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Awaaz.Web.Controllers;
 
 [Authorize(Roles = "Volunteer")]
-public sealed class AttendanceController(ApplicationDbContext dbContext) : Controller
+public sealed class AttendanceController(ApplicationDbContext dbContext, CertificateIssuanceService issuance, TimeProvider clock) : Controller
 {
     [HttpGet]
     public async Task<IActionResult> CheckIn(Guid registrationId)
@@ -29,7 +29,7 @@ public sealed class AttendanceController(ApplicationDbContext dbContext) : Contr
                 EndAtUtc = x.PlantationEvent.EndAtUtc,
                 EventLatitude = x.PlantationEvent.Latitude,
                 EventLongitude = x.PlantationEvent.Longitude,
-                AlreadyCheckedIn = x.AttendanceCheckIn != null,
+                AlreadyCheckedIn = x.AttendanceCheckIn != null && x.AttendanceCheckIn.GpsResult == GpsResult.WithinExpectedArea,
                 ExistingResult = x.AttendanceCheckIn == null
                     ? null
                     : x.AttendanceCheckIn.GpsResult
@@ -55,13 +55,13 @@ public sealed class AttendanceController(ApplicationDbContext dbContext) : Contr
             return NotFound();
         }
 
-        if (registration.AttendanceCheckIn is not null)
+        if (registration.AttendanceCheckIn?.GpsResult == GpsResult.WithinExpectedArea)
         {
             TempData["ErrorMessage"] = "This registration already has a check-in.";
             return RedirectToAction(nameof(CheckIn), new { registrationId });
         }
 
-        var now = DateTime.UtcNow;
+        var now = clock.GetUtcNow().UtcDateTime;
         if (registration.RegistrationStatus == PlantationRegistrationStatus.Cancelled ||
             registration.PlantationEvent.ApprovalStatus != PlantationEventApprovalStatus.Approved ||
             now < registration.PlantationEvent.StartAtUtc ||
@@ -71,55 +71,55 @@ public sealed class AttendanceController(ApplicationDbContext dbContext) : Contr
             return RedirectToAction(nameof(CheckIn), new { registrationId });
         }
 
+        if (!ModelState.IsValid)
+            return View(await BuildModelAsync(registrationId, userId));
+
         var hasCoordinates = model.Latitude.HasValue && model.Longitude.HasValue;
-        if (hasCoordinates &&
-            (model.Latitude is < -90 or > 90 || model.Longitude is < -180 or > 180))
+        if (!hasCoordinates || !WorkflowRules.IsValidCoordinates(model.Latitude!.Value, model.Longitude!.Value))
         {
-            ModelState.AddModelError(string.Empty, "The received GPS coordinates are invalid.");
+            ModelState.AddModelError(string.Empty, "Provide a valid GPS location and retry while you are within 100 metres of the event.");
             return View(await BuildModelAsync(registrationId, userId));
         }
 
-        var result = GpsResult.Unavailable;
-        decimal latitude = 0;
-        decimal longitude = 0;
-        decimal? distance = null;
+        var latitude = model.Latitude!.Value;
+        var longitude = model.Longitude!.Value;
+        if (!WorkflowRules.IsValidCoordinates(registration.PlantationEvent.Latitude, registration.PlantationEvent.Longitude))
+        {
+            ModelState.AddModelError(string.Empty, "The event location is invalid. Please contact the organizer.");
+            return View(await BuildModelAsync(registrationId, userId));
+        }
+        var distance = (decimal)WorkflowRules.CalculateDistanceMeters((double)latitude, (double)longitude,
+            (double)registration.PlantationEvent.Latitude, (double)registration.PlantationEvent.Longitude);
+        var result = distance <= 100 ? GpsResult.WithinExpectedArea : GpsResult.OutsideExpectedArea;
         var notes = model.Notes?.Trim();
 
-        if (hasCoordinates)
+        if (result != GpsResult.WithinExpectedArea)
         {
-            latitude = model.Latitude!.Value;
-            longitude = model.Longitude!.Value;
-            distance = (decimal)WorkflowRules.CalculateDistanceMeters(
-                (double)latitude,
-                (double)longitude,
-                (double)registration.PlantationEvent.Latitude,
-                (double)registration.PlantationEvent.Longitude);
-            result = distance <= 100
-                ? GpsResult.WithinExpectedArea
-                : GpsResult.OutsideExpectedArea;
+            ModelState.AddModelError(string.Empty, "You are outside the event area. Move within 100 metres and retry during the event.");
+            return View(await BuildModelAsync(registrationId, userId));
         }
-        else
+        var checkIn = registration.AttendanceCheckIn;
+        if (checkIn is null)
         {
-            notes = string.IsNullOrWhiteSpace(notes)
-                ? "Browser location was unavailable or permission was denied."
-                : notes;
+            checkIn = new AttendanceCheckIn { Id = Guid.NewGuid(), PlantationRegistrationId = registration.Id };
+            dbContext.AttendanceCheckIns.Add(checkIn);
         }
-
-        dbContext.AttendanceCheckIns.Add(new AttendanceCheckIn
+        checkIn.CheckedInAtUtc = now;
+        checkIn.Latitude = latitude;
+        checkIn.Longitude = longitude;
+        checkIn.DistanceFromEventMeters = distance;
+        checkIn.GpsResult = result;
+        checkIn.Notes = notes;
+        try { await dbContext.SaveChangesAsync(); }
+        catch (DbUpdateException ex) when (ex.InnerException is Microsoft.Data.SqlClient.SqlException { Number: 2601 or 2627 })
         {
-            Id = Guid.NewGuid(),
-            PlantationRegistrationId = registration.Id,
-            CheckedInAtUtc = now,
-            Latitude = latitude,
-            Longitude = longitude,
-            DistanceFromEventMeters = distance,
-            GpsResult = result,
-            Notes = notes
-        });
-        await dbContext.SaveChangesAsync();
-        TempData["StatusMessage"] = result == GpsResult.WithinExpectedArea
-            ? "Check-in recorded within the expected event area."
-            : "Check-in recorded. GPS location was not within the expected area; this does not verify participation.";
+            // A simultaneous valid check-in won the existing unique registration index.
+            dbContext.ChangeTracker.Clear();
+            if (!await dbContext.AttendanceCheckIns.AnyAsync(x => x.PlantationRegistrationId == registrationId &&
+                x.GpsResult == GpsResult.WithinExpectedArea)) throw;
+        }
+        await issuance.TryIssueAsync(registrationId, User);
+        TempData["StatusMessage"] = "Check-in recorded within the expected event area.";
         return RedirectToAction(nameof(CheckIn), new { registrationId });
     }
 
@@ -134,7 +134,7 @@ public sealed class AttendanceController(ApplicationDbContext dbContext) : Contr
                 EndAtUtc = x.PlantationEvent.EndAtUtc,
                 EventLatitude = x.PlantationEvent.Latitude,
                 EventLongitude = x.PlantationEvent.Longitude,
-                AlreadyCheckedIn = x.AttendanceCheckIn != null,
+                AlreadyCheckedIn = x.AttendanceCheckIn != null && x.AttendanceCheckIn.GpsResult == GpsResult.WithinExpectedArea,
                 ExistingResult = x.AttendanceCheckIn == null ? null : x.AttendanceCheckIn.GpsResult
             }).SingleAsync();
 

@@ -5,6 +5,9 @@ namespace Awaaz.Web.Services;
 
 public static class WorkflowRules
 {
+    public static DateTime UtcMinute(DateTime value) =>
+        new(value.Ticks - value.Ticks % TimeSpan.TicksPerMinute, DateTimeKind.Utc);
+
     public static bool CanRegister(
         PlantationRegistrationStatus? existingStatus,
         int activeRegistrations,
@@ -39,6 +42,7 @@ public static class WorkflowRules
                 Math.Cos(DegreesToRadians(latitude1)) *
                 Math.Cos(DegreesToRadians(latitude2)) *
                 Math.Pow(Math.Sin(longitudeDelta / 2), 2);
+        a = Math.Clamp(a, 0, 1);
         return earthRadiusMeters * 2 * Math.Atan2(Math.Sqrt(a), Math.Sqrt(1 - a));
     }
 

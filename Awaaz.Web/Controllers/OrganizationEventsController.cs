@@ -52,10 +52,11 @@ public sealed class OrganizationEventsController(ApplicationDbContext dbContext,
             return RedirectToAction(nameof(Index));
         }
 
+        var start = WorkflowRules.UtcMinute(DateTime.UtcNow.AddDays(1));
         return View(new PlantationEventInputViewModel
         {
-            StartAtUtc = DateTime.UtcNow.AddDays(1),
-            EndAtUtc = DateTime.UtcNow.AddDays(1).AddHours(2),
+            StartAtUtc = start,
+            EndAtUtc = start.AddHours(2),
             Capacity = 10
         });
     }
@@ -82,8 +83,8 @@ public sealed class OrganizationEventsController(ApplicationDbContext dbContext,
             OrganizationProfileId = profile.Id,
             Title = model.Title.Trim(),
             Description = model.Description.Trim(),
-            StartAtUtc = DateTime.SpecifyKind(model.StartAtUtc, DateTimeKind.Utc),
-            EndAtUtc = DateTime.SpecifyKind(model.EndAtUtc, DateTimeKind.Utc),
+            StartAtUtc = WorkflowRules.UtcMinute(model.StartAtUtc),
+            EndAtUtc = WorkflowRules.UtcMinute(model.EndAtUtc),
             LocationDescription = model.LocationDescription.Trim(),
             Latitude = model.Latitude,
             Longitude = model.Longitude,
@@ -121,8 +122,8 @@ public sealed class OrganizationEventsController(ApplicationDbContext dbContext,
             Id = item.Id,
             Title = item.Title,
             Description = item.Description,
-            StartAtUtc = item.StartAtUtc,
-            EndAtUtc = item.EndAtUtc,
+            StartAtUtc = WorkflowRules.UtcMinute(item.StartAtUtc),
+            EndAtUtc = WorkflowRules.UtcMinute(item.EndAtUtc),
             LocationDescription = item.LocationDescription,
             Latitude = item.Latitude,
             Longitude = item.Longitude,
@@ -148,8 +149,8 @@ public sealed class OrganizationEventsController(ApplicationDbContext dbContext,
         if (!await SaveCoverAsync(item.Id, model)) return View(model);
         item.Title = model.Title.Trim();
         item.Description = model.Description.Trim();
-        item.StartAtUtc = DateTime.SpecifyKind(model.StartAtUtc, DateTimeKind.Utc);
-        item.EndAtUtc = DateTime.SpecifyKind(model.EndAtUtc, DateTimeKind.Utc);
+        item.StartAtUtc = WorkflowRules.UtcMinute(model.StartAtUtc);
+        item.EndAtUtc = WorkflowRules.UtcMinute(model.EndAtUtc);
         item.LocationDescription = model.LocationDescription.Trim();
         item.Latitude = model.Latitude;
         item.Longitude = model.Longitude;
