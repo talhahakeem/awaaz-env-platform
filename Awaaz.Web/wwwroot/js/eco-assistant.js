@@ -7,7 +7,10 @@
         if (text) node.textContent = text;
         return node;
     };
-    const source = result => element("span", "eco-source", result.fromAi ? "AI Suggested" : "Suggested locally");
+    const source = result => {
+        const provider = result.provider === "groq" ? "Groq" : result.provider === "gemini" ? "Gemini" : "AI";
+        return element("span", "eco-source", result.fromAi ? "Suggested by " + provider : "Suggested locally");
+    };
     const failed = "The assistant is temporarily unavailable. Try again or continue manually.";
     const send = async (form, url, body) => {
         const controller = new AbortController();

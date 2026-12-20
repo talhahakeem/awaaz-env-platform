@@ -5,9 +5,9 @@ using Microsoft.EntityFrameworkCore;
 namespace Awaaz.Web.Services.Ai;
 
 public sealed record ResourceLink(string Label, string Url);
-public sealed record ChatReply(string Answer, ResourceLink[] Links, bool FromAi, string? FallbackReason = null);
+public sealed record ChatReply(string Answer, ResourceLink[] Links, bool FromAi, string? FallbackReason = null, string Provider = "local");
 
-public sealed class EcoAssistant(ApplicationDbContext db, IGeminiAiService gemini, TimeProvider clock,
+public sealed class EcoAssistant(ApplicationDbContext db, IAwaazAiService ai, TimeProvider clock,
     ILogger<EcoAssistant> logger)
 {
     private sealed record AnswerText(string Answer);
@@ -60,16 +60,17 @@ public sealed class EcoAssistant(ApplicationDbContext db, IGeminiAiService gemin
         }
 
         var local = Guide(message, events, campaigns, available);
-        var response = await gemini.GenerateAsync<AnswerText>(
+        var response = await ai.GenerateAsync<AnswerText>(
             "You are the AAWAZ Eco-Assistant. Answer only questions about AAWAZ and environmental participation. " +
             "Use only the directory, guide and live items provided. Do not invent dates, eligibility or availability. " +
             "If records are unavailable, direct people to the directory. Use at most 650 characters.",
             new { question = message, asOfUtc = now, available, events, campaigns,
                 guide = new { participation = Participation, reporting = Reporting, verification = Verification },
                 directory = new[] { Events, Campaigns, Registrations, Certificates, Verify, Noise, Plant } },
-            new { type = "object", properties = new { answer = new { type = "string" } }, required = new[] { "answer" } }, token);
-        return AiText.Safe(response.Value?.Answer, 650)
-            ? local with { Answer = AiText.Plain(response.Value!.Answer, 650), FromAi = true }
+            new { type = "object", properties = new { answer = new { type = "string" } }, required = new[] { "answer" } },
+            result => AiText.Safe(result.Answer, 650), token);
+        return response.Value is { } result
+            ? local with { Answer = AiText.Plain(result.Answer, 650), FromAi = true, Provider = response.Provider }
             : local with { FallbackReason = response.UnavailableReason ?? "output" };
     }
 

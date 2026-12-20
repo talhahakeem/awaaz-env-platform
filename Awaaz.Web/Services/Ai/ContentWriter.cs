@@ -4,9 +4,9 @@ using Awaaz.Web.Models.ViewModels;
 
 namespace Awaaz.Web.Services.Ai;
 
-public sealed record ContentDraft(string Description, string[] Highlights, bool FromAi);
+public sealed record ContentDraft(string Description, string[] Highlights, bool FromAi, string Provider = "local");
 
-public sealed class ContentWriter(IGeminiAiService gemini)
+public sealed class ContentWriter(IAwaazAiService ai)
 {
     private sealed record Copy(string Description, string[] Highlights);
 
@@ -17,7 +17,7 @@ public sealed class ContentWriter(IGeminiAiService gemini)
         var date = request.Date?.ToString("d MMMM yyyy 'at' HH:mm 'UTC'", CultureInfo.InvariantCulture);
         var language = campaign ? request.Language : AwarenessCampaignLanguage.English;
         var subject = campaign ? "awareness campaign" : "plantation event";
-        var response = await gemini.GenerateAsync<Copy>(
+        var response = await ai.GenerateAsync<Copy>(
             $"Write an inviting AAWAZ {subject} description in {language} and two or three practical highlights. " +
             "Use the supplied title and details. Omit unknown facts. No inventions, promises, statistics, supplies or sign-up deadlines. " +
             "Keep the paragraph under 650 characters and each highlight under 120 characters.",
@@ -25,12 +25,14 @@ public sealed class ContentWriter(IGeminiAiService gemini)
             new { type = "object", properties = new {
                 description = new { type = "string" },
                 highlights = new { type = "array", minItems = 2, maxItems = 3, items = new { type = "string" } }
-            }, required = new[] { "description", "highlights" } }, token);
+            }, required = new[] { "description", "highlights" } },
+            copy => copy.Highlights is { Length: 2 or 3 } highlights && AiText.Safe(copy.Description, 650) &&
+                highlights.All(h => AiText.Safe(h, 120)) &&
+                highlights.Distinct(StringComparer.OrdinalIgnoreCase).Count() == highlights.Length, token);
 
-        var generated = response.Value;
-        if (generated?.Highlights is { Length: 2 or 3 } highlights && AiText.Safe(generated.Description, 650) &&
-            highlights.All(h => AiText.Safe(h, 120)) && highlights.Distinct(StringComparer.OrdinalIgnoreCase).Count() == highlights.Length)
-            return new(AiText.Plain(generated.Description, 650), highlights.Select(h => AiText.Plain(h, 120)).ToArray(), true);
+        if (response.Value is { } generated)
+            return new(AiText.Plain(generated.Description, 650),
+                generated.Highlights.Select(h => AiText.Plain(h, 120)).ToArray(), true, response.Provider);
 
         var where = location.Length == 0 ? "" : $" at {location}";
         var when = date == null ? "" : $" on {date}";

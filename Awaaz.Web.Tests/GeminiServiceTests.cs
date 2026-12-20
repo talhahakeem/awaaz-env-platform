@@ -91,7 +91,7 @@ public sealed class GeminiServiceTests
         using var http = new HttpClient(handler) { BaseAddress = new Uri("https://provider.invalid/") };
         using var cache = new MemoryCache(new MemoryCacheOptions());
         var service = Service(http, cache, Guid.NewGuid().ToString("N"));
-        var result = await service.GenerateAsync<object>("Test", new { }, new { }, default);
+        var result = await service.GenerateAsync<object>("Test", new { }, new { }, _ => true, default);
         Assert.Null(result.Value);
         Assert.Equal(expected, result.UnavailableReason);
         Assert.Equal(1, handler.Requests);
@@ -143,11 +143,15 @@ public sealed class GeminiServiceTests
         }
     }
 
-    private static GeminiAiService Service(HttpClient http, IMemoryCache cache, string key, string? alias = null) =>
-        new(http, new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+    private static IAwaazAiService Service(HttpClient http, IMemoryCache cache, string key, string? alias = null)
+    {
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["Ai:GeminiApiKey"] = key, ["GEMINI_API_KEY"] = alias, ["Ai:Model"] = "gemini-2.0-flash"
-        }).Build(), cache, NullLogger<GeminiAiService>.Instance);
+        }).Build();
+        return new AwaazAiService(new GroqAiService(http, config, cache, NullLogger<GroqAiService>.Instance),
+            new GeminiAiService(http, config, cache, NullLogger<GeminiAiService>.Instance));
+    }
 
     private sealed class FakeGemini(string scenario) : HttpMessageHandler
     {

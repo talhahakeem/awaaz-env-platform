@@ -34,6 +34,17 @@ builder.Services.AddScoped<HomeSummary>();
 builder.Services.AddScoped<EcoAssistant>();
 builder.Services.AddScoped<ComplaintTriage>();
 builder.Services.AddScoped<ContentWriter>();
+builder.Services.AddScoped<IAwaazAiService, AwaazAiService>();
+builder.Services.AddHttpClient<GroqAiService>(client =>
+{
+    client.BaseAddress = new Uri("https://api.groq.com/openai/v1/");
+    client.Timeout = TimeSpan.FromSeconds(6);
+    client.MaxResponseContentBufferSize = 64 * 1024;
+}).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+{
+    AllowAutoRedirect = false,
+    UseCookies = false
+}).RedactLoggedHeaders(["Authorization"]);
 builder.Services.AddHttpClient<IGeminiAiService, GeminiAiService>(client =>
 {
     client.BaseAddress = new Uri("https://generativelanguage.googleapis.com/v1beta/");

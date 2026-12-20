@@ -5,9 +5,9 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Awaaz.Web.Services.Ai;
 
-public sealed record TriageResult(string? Category, string Priority, string Reason, bool? Duplicate, bool FromAi);
+public sealed record TriageResult(string? Category, string Priority, string Reason, bool? Duplicate, bool FromAi, string Provider = "local");
 
-public sealed class ComplaintTriage(ApplicationDbContext db, IGeminiAiService gemini, TimeProvider clock,
+public sealed class ComplaintTriage(ApplicationDbContext db, IAwaazAiService ai, TimeProvider clock,
     ILogger<ComplaintTriage> logger)
 {
     private sealed record Suggestion(string Category, string Priority, string Reason);
@@ -43,14 +43,14 @@ public sealed class ComplaintTriage(ApplicationDbContext db, IGeminiAiService ge
         var reason = urgent ? "Possible immediate harm or illegal activity needs prompt review."
             : repeated ? "Ongoing disruption or damage merits a timely review."
             : "The description does not mention an immediate hazard or repeated disruption.";
-        var fromAi = false;
+        var provider = "local";
 
         // Only allowlisted signals leave AAWAZ. Never send report text, photos, GPS or neighboring records.
         var signals = Topics.Values.SelectMany(x => x).Concat(Critical).Concat(Persistent)
             .Where(words.Contains).Distinct().ToArray();
         if (categories.Count > 0 && signals.Length > 0)
         {
-            var response = await gemini.GenerateAsync<Suggestion>(
+            var response = await ai.GenerateAsync<Suggestion>(
                 "Classify these environmental report signals using exactly one allowed category and priority. " +
                 "High means immediate harm; medium means persistent or significant impact. Give one short reason under 160 characters.",
                 new { request.Kind, signals, categories },
@@ -58,17 +58,17 @@ public sealed class ComplaintTriage(ApplicationDbContext db, IGeminiAiService ge
                     category = new { type = "string", @enum = categories },
                     priority = new { type = "string", @enum = Priorities },
                     reason = new { type = "string" }
-                }, required = new[] { "category", "priority", "reason" } }, token);
-            var result = response.Value;
-            if (result is not null && categories.Contains(result.Category) && Priorities.Contains(result.Priority)
-                && AiText.Safe(result.Reason, 160) && (!urgent || result.Priority == "High"))
+                }, required = new[] { "category", "priority", "reason" } },
+                value => categories.Contains(value.Category) && Priorities.Contains(value.Priority) &&
+                    AiText.Safe(value.Reason, 160) && (!urgent || value.Priority == "High"), token);
+            if (response.Value is { } result)
             {
                 (category, priority, reason) = (result.Category, result.Priority, AiText.Plain(result.Reason, 160));
-                fromAi = true;
+                provider = response.Provider;
             }
         }
         var duplicate = category is null ? null : await HasDuplicateAsync(request, category, token);
-        return new(category, priority, reason, duplicate, fromAi);
+        return new(category, priority, reason, duplicate, provider != "local", provider);
     }
 
     private async Task<IReadOnlyList<string>> ActiveNoiseCategoriesAsync(CancellationToken token)

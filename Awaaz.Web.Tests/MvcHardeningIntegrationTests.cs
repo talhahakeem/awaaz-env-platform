@@ -209,6 +209,8 @@ internal sealed class TestApplicationFactory : WebApplicationFactory<Program>
             {
                 ["ConnectionStrings:DefaultConnection"] = "Server=(local);Database=AwaazTests;Trusted_Connection=True;",
                 ["Storage:Provider"] = "Local",
+                ["Ai:GroqApiKey"] = "",
+                ["GROQ_API_KEY"] = "",
                 ["Ai:GeminiApiKey"] = "",
                 ["GEMINI_API_KEY"] = ""
             }));
