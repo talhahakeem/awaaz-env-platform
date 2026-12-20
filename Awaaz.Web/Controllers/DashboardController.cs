@@ -178,6 +178,7 @@ public sealed class DashboardController(ApplicationDbContext dbContext, IAuditSe
             Details = $"{x.StartAtUtc.ToLocalTime():dd MMM yyyy, HH:mm} | {x.OrganizationName}",
             Latitude = x.Latitude,
             Longitude = x.Longitude,
+            ImageUrl = Url.Action("Cover", "PlantationEvents", new { id = x.Id }),
             DetailsUrl = Url.Action("Details", "PlantationEvents", new { id = x.Id })!,
             Color = "#198754"
         }).Concat(noise.Where(x => Valid(x.Latitude, x.Longitude)).Select(x => new MapMarkerViewModel
@@ -218,6 +219,7 @@ public sealed class DashboardController(ApplicationDbContext dbContext, IAuditSe
             .Where(x => x.OrganizationProfileId == profile.Id)
             .Select(x => x.Id);
 
+        await LoadTrendAsync(dbContext.PlantationRegistrations.Where(x => eventIds.Contains(x.PlantationEventId)));
         var model = new OrganizationDashboardViewModel
         {
             OrganizationName = profile.OrganizationName,
@@ -348,25 +350,31 @@ public sealed class DashboardController(ApplicationDbContext dbContext, IAuditSe
             : throw new InvalidOperationException("The authenticated user ID is invalid.");
     }
 
-    private async Task LoadImpactAsync(Guid? volunteer)
+    private async Task LoadTrendAsync(IQueryable<PlantationRegistration> registrations)
     {
         var now = DateTime.UtcNow;
         var start = new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc).AddMonths(-5);
-        var registrations = dbContext.PlantationRegistrations.AsNoTracking()
+        var monthly = await registrations.AsNoTracking()
             .Where(x => x.RegisteredAtUtc >= start && x.RegisteredAtUtc <= now &&
-                x.RegistrationStatus != PlantationRegistrationStatus.Cancelled);
+                x.RegistrationStatus != PlantationRegistrationStatus.Cancelled)
+            .GroupBy(x => x.RegisteredAtUtc.Month)
+            .Select(g => new { Month = g.Key, Total = g.Count() }).ToListAsync(HttpContext.RequestAborted);
+        ViewData["Trend"] = Enumerable.Range(0, 6).Select(i => start.AddMonths(i))
+            .ToDictionary(m => m.ToString("MMM yyyy"), m => monthly.FirstOrDefault(x => x.Month == m.Month)?.Total ?? 0);
+    }
+
+    private async Task LoadImpactAsync(Guid? volunteer)
+    {
+        var registrations = dbContext.PlantationRegistrations.AsNoTracking();
         var complaints = dbContext.Complaints.AsNoTracking();
         if (volunteer is Guid id)
         {
             registrations = registrations.Where(x => x.VolunteerUserId == id);
             complaints = complaints.Where(x => x.ReporterUserId == id);
         }
-        var monthly = await registrations.GroupBy(x => x.RegisteredAtUtc.Month)
-            .Select(g => new { Month = g.Key, Total = g.Count() }).ToListAsync(HttpContext.RequestAborted);
+        await LoadTrendAsync(registrations);
         var statuses = await complaints.GroupBy(x => x.Status)
             .Select(g => new { Status = g.Key, Total = g.Count() }).ToListAsync(HttpContext.RequestAborted);
-        ViewData["Trend"] = Enumerable.Range(0, 6).Select(i => start.AddMonths(i))
-            .ToDictionary(m => m.ToString("MMM yyyy"), m => monthly.FirstOrDefault(x => x.Month == m.Month)?.Total ?? 0);
         ViewData["Breakdown"] = Enum.GetValues<ComplaintStatus>().ToDictionary(
             status => status == ComplaintStatus.InReview ? "In review" : status.ToString(),
             status => statuses.FirstOrDefault(x => x.Status == status)?.Total ?? 0);

@@ -1,0 +1,19 @@
+@inject Awaaz.Web.Services.HomeSummary Summary
+@{
+    var stats = (await Summary.GetAsync())?.Statistics;
+    var title = ViewContext.RouteData.Values["action"]?.ToString() switch
+    {
+        "RegisterVolunteer" => "Plant your first tree.",
+        "RegisterOrganization" => "Bring neighbors together.",
+        _ => "Welcome back."
+    };
+}
+<div class="auth-intro">
+    <partial name="_Brand" />
+    <h1>@title</h1>
+    <p>“A greener neighborhood starts with someone who shows up.”</p>
+    @if (stats is not null)
+    {
+        <div class="auth-counts"><span><b>@stats.CommunityMembers</b> @(stats.CommunityMembers == 1 ? "Member" : "Members")</span><span><b>@stats.ApprovedEvents</b> @(stats.ApprovedEvents == 1 ? "Approved event" : "Approved events")</span></div>
+    }
+</div>

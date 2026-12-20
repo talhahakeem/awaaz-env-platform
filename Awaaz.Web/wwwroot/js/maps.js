@@ -4,7 +4,9 @@ const awaazOsmAttribution =
 function awaazMap(element, markers, emptyText) {
     element.innerHTML = "";
     element.classList.remove("map-error");
-    const map = L.map(element, { center: [20, 0], zoom: 2, zoomControl: true, worldCopyJump: true });
+    if (!window.L) { showMapMessage(element, "Map unavailable. Check your connection and retry."); return null; }
+    const animate = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const map = L.map(element, { zoomAnimation: animate, fadeAnimation: animate, markerZoomAnimation: animate, center: [20, 0], zoom: 2, zoomControl: true, worldCopyJump: true });
     const tileLayer = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
         maxZoom: 19,
         attribution: awaazOsmAttribution
@@ -34,23 +36,27 @@ function awaazMap(element, markers, emptyText) {
         bounds.extend(position);
         const icon = L.divIcon({
             className: "awaaz-map-marker",
-            html: `<span style="background-color:${escapeHtml(marker.color || "#198754")}"></span>`,
-            iconSize: [18, 18],
-            iconAnchor: [9, 9]
+            html: '<svg width="34" height="43" viewBox="0 0 34 43" aria-hidden="true"><path fill="' +
+                (/^#[0-9a-f]{6}$/i.test(marker.color) ? marker.color : "#059669") +
+                '" stroke="white" stroke-width="2" d="M17 41Q2 26 2 17a15 15 0 0 1 30 0q0 10-15 24Z"/><circle cx="17" cy="17" r="6" fill="white"/></svg>',
+            iconSize: [34, 43],
+            iconAnchor: [17, 42],
+            popupAnchor: [0, -40]
         });
-        const detailsLink = marker.detailsUrl
+        const image = marker.imageUrl ? `<img alt="" src="${escapeHtml(marker.imageUrl)}">` : "";
+        const detailsLink = marker.detailsUrl && marker.detailsUrl !== location.pathname
             ? `<a class="awaaz-map-link" href="${escapeHtml(marker.detailsUrl)}">Open details</a>`
             : "";
         const pin = L.marker(position, { icon, title: marker.title })
             .addTo(map)
-            .bindPopup(`<div class="awaaz-info-window"><strong>${escapeHtml(marker.title)}</strong>` +
+            .bindPopup(`<div class="awaaz-info-window">${image}<strong>${escapeHtml(marker.title)}</strong>` +
                 `<p>${escapeHtml(marker.details)}</p>${detailsLink}</div>`);
         return { pin, marker };
     });
     const tools = document.createElement("div");
     tools.className = "map-tools";
     tools.innerHTML = '<input class="form-control" type="search" aria-label="Filter loaded locations" placeholder="Filter loaded locations"><select class="form-select" aria-label="Location type"><option value="">All types</option></select><output></output>';
-    (element.closest(".map-panel") || element).before(tools);
+    if (valid.length > 1 || valid[0].type) element.before(tools);
     const [search, category, total] = tools.children;
     const types = new Set(valid.map(m => m.type).filter(Boolean));
     types.forEach(type => category.add(new Option(type, type)));
@@ -65,7 +71,7 @@ function awaazMap(element, markers, emptyText) {
             } else pin.remove();
         }
         total.textContent = visible.length + " of " + pins.length + " locations";
-        if (visible.length) map.fitBounds(visible, { padding: [40, 40], maxZoom: 15 });
+        if (visible.length) map.fitBounds(visible, { animate, padding: [40, 40], maxZoom: 15 });
     }
     search.oninput = category.onchange = filter;
     total.textContent = pins.length + " locations";
@@ -93,7 +99,7 @@ function addFullscreenControl(map) {
         button.type = "button";
         button.title = "Toggle fullscreen map";
         button.setAttribute("aria-label", "Toggle fullscreen map");
-        button.textContent = "⛶";
+        button.innerHTML = '<svg class="icon"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5M9 20H4v-5"/></svg>';
         L.DomEvent.disableClickPropagation(button);
         L.DomEvent.on(button, "click", () => {
             const container = map.getContainer();
@@ -112,7 +118,7 @@ function addLocationControl(map) {
         button.type = "button";
         button.title = "Center map on my location";
         button.setAttribute("aria-label", "Center map on my location");
-        button.textContent = "◎";
+        button.innerHTML = '<svg class="icon"><use href="#pin"/></svg>';
         L.DomEvent.disableClickPropagation(button);
         L.DomEvent.on(button, "click", () => {
             if (!navigator.geolocation) {
@@ -144,6 +150,17 @@ function showMapMessage(element, message) {
         element.appendChild(messageElement);
     }
     messageElement.textContent = message;
+    if (message.startsWith("Loading")) {
+        const spinner = document.createElement("span");
+        spinner.className = "spinner-border text-success";
+        messageElement.prepend(spinner);
+    } else {
+        messageElement.insertAdjacentHTML("afterbegin", '<svg aria-hidden="true"><use href="#empty"/></svg>');
+        const link = document.createElement("a");
+        link.href = element.id === "events-map" ? "/PlantationEvents" : location.href;
+        link.textContent = element.id === "events-map" ? "Browse events" : "Refresh map";
+        messageElement.append(link);
+    }
     if (element.classList.contains("leaflet-container")) {
         const dismiss = document.createElement("button");
         dismiss.className = "btn btn-light";

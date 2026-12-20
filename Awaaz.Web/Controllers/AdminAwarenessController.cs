@@ -118,7 +118,18 @@ public sealed class AdminAwarenessController(ApplicationDbContext db, IProtected
         return RedirectToAction(nameof(Details), new { id });
     }
 
-    public async Task<IActionResult> Preview(Guid id) => await Details(id);
+    public async Task<IActionResult> Preview(Guid id)
+    {
+        var model = await db.AwarenessCampaigns.AsNoTracking()
+            .Where(x => x.Id == id)
+            .Select(x => new AwarenessCampaignDetailsViewModel
+            {
+                Id = x.Id, Title = x.Title, Content = x.Content, Category = x.Category,
+                Language = x.Language, Status = x.Status, StartsAtUtc = x.StartsAtUtc,
+                EndsAtUtc = x.EndsAtUtc, CoverFileName = x.CoverOriginalFileName
+            }).SingleOrDefaultAsync();
+        return model is null ? NotFound() : View("~/Views/Awareness/Details.cshtml", model);
+    }
 
     public async Task<IActionResult> Cover(Guid id)
     {
@@ -126,7 +137,8 @@ public sealed class AdminAwarenessController(ApplicationDbContext db, IProtected
             .Select(x => new { x.CoverStorageKey, x.CoverContentType, x.CoverOriginalFileName }).SingleOrDefaultAsync();
         if (file?.CoverStorageKey is null) return NotFound();
         var stream = await storage.OpenReadAsync(file.CoverStorageKey, HttpContext.RequestAborted);
-        return stream is null ? NotFound() : File(stream, file.CoverContentType ?? "application/octet-stream", file.CoverOriginalFileName);
+        Response.Headers.XContentTypeOptions = "nosniff";
+        return stream is null ? NotFound() : File(stream, file.CoverContentType ?? "application/octet-stream");
     }
 
     private async Task<AwarenessCampaignInputViewModel?> EditModelAsync(Guid id) =>

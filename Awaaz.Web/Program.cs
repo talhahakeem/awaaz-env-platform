@@ -28,6 +28,7 @@ if (keyVaultEnabled)
 // Add services to the container.
 builder.Services.AddControllersWithViews(options => options.Filters.Add(new Microsoft.AspNetCore.Mvc.AutoValidateAntiforgeryTokenAttribute()));
 builder.Services.AddMemoryCache();
+builder.Services.AddScoped<HomeSummary>();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddRateLimiter(options =>
 {
@@ -173,6 +174,7 @@ else
 builder.Services.AddScoped<INotificationService, NotificationService>();
 builder.Services.AddScoped<IAuditService, AuditService>();
 builder.Services.AddSingleton<CertificatePdfService>();
+builder.Services.AddSingleton<EventCoverStore>();
 QuestPDF.Settings.License = QuestPDF.Infrastructure.LicenseType.Community;
 
 var app = builder.Build();
@@ -211,6 +213,9 @@ if (!app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+app.UseWhen(context => HttpMethods.IsGet(context.Request.Method) &&
+    context.Request.GetTypedHeaders().Accept?.Any(x => x.MediaType == "text/html") == true,
+    branch => branch.UseStatusCodePagesWithReExecute("/Home/Status", "?code={0}"));
 app.UseRouting();
 app.UseRateLimiter();
 

@@ -1,11 +1,11 @@
 @model dynamic
 @if (Model.Rows.Count == 0)
 {
-    <p class="text-muted p-3 mb-0">@Model.Empty</p>
+    <div class="empty-state compact"><svg aria-hidden="true"><use href="#empty"/></svg><p>@Model.Empty</p><a asp-controller="PlantationEvents" asp-action="Index">Browse events</a></div>
 }
 else
 {
-    <div class="table-responsive"><table class="table table-sm table-hover mb-0"><tbody>
+    <div class="table-responsive"><table class="table table-sm table-hover mb-0"><thead><tr>@foreach (var heading in Model.Headings) { <th>@heading</th> }</tr></thead><tbody>
     @foreach (var row in Model.Rows)
     {
         <tr>@foreach (var cell in row) { <td>@cell</td> }</tr>

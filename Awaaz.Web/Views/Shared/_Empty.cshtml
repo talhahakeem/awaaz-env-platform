@@ -1,0 +1,6 @@
+@model (string Message, string Label, string Controller, string Action)
+<div class="empty-state">
+    <svg aria-hidden="true"><use href="#empty"/></svg>
+    <p>@Model.Message</p>
+    <a asp-controller="@Model.Controller" asp-action="@Model.Action">@Model.Label <svg class="icon"><use href="#arrow"/></svg></a>
+</div>

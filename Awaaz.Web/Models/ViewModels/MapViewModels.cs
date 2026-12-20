@@ -30,5 +30,6 @@ public sealed class MapMarkerViewModel
     public decimal Latitude { get; init; }
     public decimal Longitude { get; init; }
     public string DetailsUrl { get; init; } = string.Empty;
+    public string? ImageUrl { get; init; }
     public string Color { get; init; } = "#198754";
 }

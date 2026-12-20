@@ -33,6 +33,7 @@ public sealed class AwarenessCampaignInputViewModel : IValidatableObject
 
 public sealed class AwarenessCampaignListItemViewModel
 {
+    public bool HasCover { get; init; }
     public Guid Id { get; init; }
     public string Title { get; init; } = string.Empty;
     public AwarenessCampaignCategory Category { get; init; }

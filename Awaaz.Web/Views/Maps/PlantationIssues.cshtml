@@ -5,12 +5,12 @@
     ViewData["UseMap"] = true;
 }
 <h1>Plantation issues map</h1>
-<form class="row g-2 align-items-end mb-3" method="get">
+<form class="row g-2 align-items-end mb-3 map-filter" method="get">
     <div class="col-md-4"><label class="form-label" for="category">Issue category</label><select class="form-select" id="category" name="category"><option value="">All categories</option>@foreach (var category in Model.Categories) { <option selected="@(Model.Category == category ? "selected" : null)">@category</option> }</select></div>
     <div class="col-md-4"><label class="form-label" for="status">Complaint status</label><select class="form-select" id="status" name="status"><option value="">All statuses</option>@foreach (var item in Enum.GetValues<ComplaintStatus>()) { <option value="@item" selected="@(Model.Status == item ? "selected" : null)">@(item == ComplaintStatus.InReview ? "In Review" : item)</option> }</select></div>
-    <div class="col-md-4"><button class="btn btn-primary" type="submit">Apply filters</button></div>
+    <div class="col-md-4"><button class="btn btn-primary" type="submit">Apply filters</button> <a asp-action="PlantationIssues" class="btn btn-light">Reset</a></div>
 </form>
-<div class="alert alert-light border">Orange markers represent plantation issue locations. Missing or invalid coordinates are omitted.</div>
+<div class="alert alert-light border">Orange pins show reported tree issues. Choose a pin to review its status.</div>
 <div class="map-panel"><div id="plantation-issues-map" class="awaaz-map" aria-label="Plantation issue locations map"></div></div>
 @section Scripts {
 <script>

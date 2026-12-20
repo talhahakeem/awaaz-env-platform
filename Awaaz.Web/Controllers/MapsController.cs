@@ -30,6 +30,7 @@ public sealed class MapsController(ApplicationDbContext db) : Controller
             Details = $"{x.StartAtUtc.ToLocalTime():dd MMM yyyy, HH:mm} | {x.OrganizationName}",
             Latitude = x.Latitude,
             Longitude = x.Longitude,
+            ImageUrl = Url.Action("Cover", "PlantationEvents", new { id = x.Id }),
             DetailsUrl = Url.Action("Details", "PlantationEvents", new { id = x.Id })!,
             Color = "#198754"
         }));

@@ -18,6 +18,7 @@ public sealed class AzureBlobFileStorage : IProtectedFileStorage
         };
 
     private readonly BlobContainerClient container;
+    internal BlobContainerClient Container => container;
 
     public AzureBlobFileStorage(IConfiguration configuration)
     {

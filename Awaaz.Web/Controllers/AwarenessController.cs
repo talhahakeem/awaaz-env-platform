@@ -23,7 +23,7 @@ public sealed class AwarenessController(ApplicationDbContext db, IProtectedFileS
             .ThenBy(x => x.Id).Skip((page - 1) * size).Take(size)
             .Select(x => new AwarenessCampaignListItemViewModel
             {
-                Id = x.Id, Title = x.Title, Category = x.Category, Language = x.Language,
+                HasCover = x.CoverStorageKey != null, Id = x.Id, Title = x.Title, Category = x.Category, Language = x.Language,
                 Status = x.Status, StartsAtUtc = x.StartsAtUtc, EndsAtUtc = x.EndsAtUtc
             }).ToListAsync();
         return View(new AwarenessCampaignPublicListViewModel { Category = category, Campaigns = campaigns });
@@ -52,6 +52,7 @@ public sealed class AwarenessController(ApplicationDbContext db, IProtectedFileS
             .SingleOrDefaultAsync();
         if (file?.CoverStorageKey is null) return NotFound();
         var stream = await storage.OpenReadAsync(file.CoverStorageKey, HttpContext.RequestAborted);
-        return stream is null ? NotFound() : File(stream, file.CoverContentType ?? "application/octet-stream", file.CoverOriginalFileName);
+        Response.Headers.XContentTypeOptions = "nosniff";
+        return stream is null ? NotFound() : File(stream, file.CoverContentType ?? "application/octet-stream");
     }
 }

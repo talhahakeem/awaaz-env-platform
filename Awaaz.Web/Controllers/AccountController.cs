@@ -180,6 +180,7 @@ public sealed class AccountController(
     public async Task<IActionResult> Logout()
     {
         await signInManager.SignOutAsync();
+        TempData["StatusMessage"] = "You’re signed out.";
         return RedirectToAction(nameof(Login));
     }
 

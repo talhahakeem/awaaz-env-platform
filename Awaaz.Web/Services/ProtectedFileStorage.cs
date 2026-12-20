@@ -111,6 +111,8 @@ public sealed class LocalProtectedFileStorage(IConfiguration configuration, IWeb
         return Task.FromResult(true);
     }
 
+    internal string CoverPath(string key) => GetSafePath(key);
+
     private string GetSafePath(string storageKey)
     {
         if (string.IsNullOrWhiteSpace(storageKey) ||

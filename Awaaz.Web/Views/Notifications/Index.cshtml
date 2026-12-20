@@ -3,7 +3,7 @@
     ViewData["Title"] = "Notifications";
 }
 <div class="d-flex justify-content-between align-items-center mb-3">
-    <div><h1 class="mb-1">Notifications</h1><p class="text-muted mb-0">@Model.UnreadCount unread notification(s)</p></div>
+    <div><h1 class="mb-1">Notifications</h1><p class="text-muted mb-0">@Model.UnreadCount unread</p></div>
     @if (Model.UnreadCount > 0)
     {
         <form asp-action="MarkAllAsRead" method="post"><button class="btn btn-outline-primary" type="submit">Mark all as read</button></form>
@@ -11,7 +11,7 @@
 </div>
 @if (Model.Notifications.Count == 0)
 {
-    <div class="alert alert-info">You have no notifications.</div>
+    <partial name="_Empty" model='( "You have no notifications.", "Explore events", "PlantationEvents", "Index" )' />
 }
 else
 {
@@ -34,7 +34,7 @@ else
                 }
                 else if (notification.RelatedEntityType == "Complaint" && notification.RelatedEntityId.HasValue)
                 {
-                    <a class="btn btn-sm btn-outline-success" asp-controller="NoiseReports" asp-action="Index">Open reports</a>
+                    <a class="btn btn-sm btn-outline-success" asp-controller="NoiseReports" asp-action="Index">Noise reports</a> <a class="btn btn-sm btn-outline-success" asp-controller="PlantationIssues" asp-action="Index">Tree reports</a>
                 }
                 @if (!notification.IsRead)
                 {

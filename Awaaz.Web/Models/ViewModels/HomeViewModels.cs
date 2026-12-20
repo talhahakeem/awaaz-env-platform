@@ -30,6 +30,7 @@ public sealed class HomeEventViewModel
 
 public sealed class HomeCampaignViewModel
 {
+    public bool HasCover { get; init; }
     public Guid Id { get; init; }
     public string Title { get; init; } = string.Empty;
     public AwarenessCampaignCategory Category { get; init; }

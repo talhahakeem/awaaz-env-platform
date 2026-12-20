@@ -46,6 +46,21 @@ public sealed class PlantationEventsController(ApplicationDbContext dbContext, I
         return View(new PagedList<EventDetailsViewModel> { Items = events, Page = page, PageSize = pageSize, TotalCount = totalCount });
     }
 
+    [HttpGet, AllowAnonymous]
+    public async Task<IActionResult> Cover(Guid id, [FromServices] EventCoverStore covers, CancellationToken token, int? artwork = null)
+    {
+        var admin = User.IsInRole("Admin");
+        var owner = Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId) && User.IsInRole("Organization");
+        if (!await dbContext.PlantationEvents.AsNoTracking().AnyAsync(x => x.Id == id &&
+            (x.ApprovalStatus == PlantationEventApprovalStatus.Approved || admin ||
+             (owner && x.OrganizationProfile.UserId == userId)), token)) return NotFound();
+        Response.Headers.XContentTypeOptions = "nosniff";
+        Response.Headers.CacheControl = "private, max-age=120";
+        var cover = await covers.ReadAsync(id, token);
+        var fallback = artwork is >= 0 and <= 3 ? artwork.Value : id.ToByteArray().Sum(x => x) % 4;
+        return cover is null ? Redirect($"~/images/cover-{fallback}.webp") : File(cover.Value.Content, cover.Value.Type);
+    }
+
     [AllowAnonymous]
     public async Task<IActionResult> Details(Guid id)
     {
@@ -189,6 +204,11 @@ public sealed class PlantationEventsController(ApplicationDbContext dbContext, I
                 OrganizationName = x.PlantationEvent.OrganizationProfile.OrganizationName,
                 Status = x.RegistrationStatus,
                 StartAtUtc = x.PlantationEvent.StartAtUtc,
+                CertificateId = x.Certificate == null ? null : x.Certificate.Id,
+                EligibleForCertificate = x.RegistrationStatus != PlantationRegistrationStatus.Cancelled &&
+                    x.PlantationEvent.ApprovalStatus == PlantationEventApprovalStatus.Approved &&
+                    x.AttendanceCheckIn != null && x.AttendanceCheckIn.GpsResult == GpsResult.WithinExpectedArea &&
+                    x.EvidenceSubmissions.Any(e => e.EvidenceStatus == EvidenceStatus.Accepted),
                 CanCancel = x.RegistrationStatus != PlantationRegistrationStatus.Cancelled &&
                             x.PlantationEvent.StartAtUtc > now
             })

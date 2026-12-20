@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Awaaz.Web.Data;
+using Awaaz.Web.Services;
 using Awaaz.Web.Models.Entities;
 using Awaaz.Web.Models.Enums;
 using Awaaz.Web.Models.ViewModels;
@@ -10,7 +11,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Awaaz.Web.Controllers;
 
 [Authorize(Roles = "Organization")]
-public sealed class OrganizationEventsController(ApplicationDbContext dbContext) : Controller
+public sealed class OrganizationEventsController(ApplicationDbContext dbContext, EventCoverStore covers, ILogger<OrganizationEventsController> logger) : Controller
 {
     public async Task<IActionResult> Index(int page = 1, int pageSize = 20)
     {
@@ -59,8 +60,8 @@ public sealed class OrganizationEventsController(ApplicationDbContext dbContext)
         });
     }
 
-    [HttpPost]
-    [ValidateAntiForgeryToken]
+    [HttpPost, ValidateAntiForgeryToken, RequestSizeLimit(52_559_872), RequestFormLimits(MultipartBodyLengthLimit = 52_559_872)]
+    [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("Sensitive")]
     public async Task<IActionResult> Create(PlantationEventInputViewModel model)
     {
         if (!ModelState.IsValid)
@@ -75,7 +76,7 @@ public sealed class OrganizationEventsController(ApplicationDbContext dbContext)
             return RedirectToAction(nameof(Index));
         }
 
-        dbContext.PlantationEvents.Add(new PlantationEvent
+        var item = new PlantationEvent
         {
             Id = Guid.NewGuid(),
             OrganizationProfileId = profile.Id,
@@ -90,8 +91,19 @@ public sealed class OrganizationEventsController(ApplicationDbContext dbContext)
             ApprovalStatus = PlantationEventApprovalStatus.PendingApproval,
             CreatedAtUtc = DateTime.UtcNow,
             UpdatedAtUtc = DateTime.UtcNow
-        });
-        await dbContext.SaveChangesAsync();
+        };
+        if (!await SaveCoverAsync(item.Id, model)) return View(model);
+        dbContext.PlantationEvents.Add(item);
+        try { await dbContext.SaveChangesAsync(); }
+        catch
+        {
+            if (model.CoverImage is not null)
+            {
+                try { await covers.DeleteAsync(item.Id); }
+                catch { logger.LogWarning("Event cover cleanup failed for {EventId}", item.Id); }
+            }
+            throw;
+        }
         TempData["StatusMessage"] = "Your event was submitted for administrator approval.";
         return RedirectToAction(nameof(Index));
     }
@@ -118,8 +130,8 @@ public sealed class OrganizationEventsController(ApplicationDbContext dbContext)
         });
     }
 
-    [HttpPost]
-    [ValidateAntiForgeryToken]
+    [HttpPost, ValidateAntiForgeryToken, RequestSizeLimit(52_559_872), RequestFormLimits(MultipartBodyLengthLimit = 52_559_872)]
+    [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("Sensitive")]
     public async Task<IActionResult> Edit(Guid id, PlantationEventInputViewModel model)
     {
         if (id != model.Id || !ModelState.IsValid)
@@ -133,6 +145,7 @@ public sealed class OrganizationEventsController(ApplicationDbContext dbContext)
             return NotFound();
         }
 
+        if (!await SaveCoverAsync(item.Id, model)) return View(model);
         item.Title = model.Title.Trim();
         item.Description = model.Description.Trim();
         item.StartAtUtc = DateTime.SpecifyKind(model.StartAtUtc, DateTimeKind.Utc);
@@ -192,6 +205,21 @@ public sealed class OrganizationEventsController(ApplicationDbContext dbContext)
             .SingleOrDefaultAsync();
 
         return item is null ? NotFound() : View(item);
+    }
+
+    private async Task<bool> SaveCoverAsync(Guid id, PlantationEventInputViewModel model)
+    {
+        if (model.CoverImage is null) return true;
+        try
+        {
+            await covers.SaveAsync(id, model.CoverImage, HttpContext.RequestAborted);
+            return true;
+        }
+        catch (InvalidDataException ex)
+        {
+            ModelState.AddModelError(nameof(model.CoverImage), ex.Message);
+            return false;
+        }
     }
 
     private async Task<OrganizationProfile?> GetApprovedProfileAsync() =>

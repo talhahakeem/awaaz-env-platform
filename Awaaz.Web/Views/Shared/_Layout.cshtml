@@ -1,125 +1,155 @@
-﻿@{
+@{
     var useMap = ViewData["UseMap"] is true;
+    var controller = ViewContext.RouteData.Values["controller"]?.ToString();
+    var action = ViewContext.RouteData.Values["action"]?.ToString();
+    var home = controller == "Home" && action == "Index";
+    var auth = User.Identity?.IsAuthenticated == true;
+    var role = User.IsInRole("Admin") ? "Admin" : User.IsInRole("Organization") ? "Organization" : "Volunteer";
+    var name = User.Identity?.Name ?? role;
+    var links = new[] { ("Home", "Index", "Home"), ("PlantationEvents", "Index", "Events"),
+        ("Awareness", "Index", "Awareness"), ("Maps", "EventsPage", "Explore map"), ("Certificates", "Verify", "Verify certificate") };
 }
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>@ViewData["Title"] - Awaaz App</title>
-    <script type="importmap"></script>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>@ViewData["Title"] · AAWAZ</title>
+    <link rel="icon" href="~/favicon.svg" type="image/svg+xml" />
+    <meta name="theme-color" content="#0b2e22" />
+    <link rel="preload" href="~/fonts/plus-jakarta-sans.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
     @if (useMap)
     {
-        <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
-              integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
-              crossorigin="" />
+        <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
     }
-    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
-    <link rel="stylesheet" href="~/Awaaz.Web.styles.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/interface.css" asp-append-version="true" />
 </head>
-<body>
+<body data-section="@controller" data-page="@action">
+    <partial name="_Symbols" />
+    <a class="visually-hidden-focusable" href="#content">Skip to content</a>
     <header class="site-header">
-        <nav class="navbar navbar-expand-xxl navbar-light">
-            <div class="container">
-                <a class="navbar-brand d-flex align-items-center gap-2" asp-area="" asp-controller="Home" asp-action="Index" aria-label="Awaaz home"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 40 40" fill="none"><path d="M20 33V20m0 5c-7.2 0-12-4.6-12-11 7.4 0 12 3.6 12 11Zm0-5c0-7.2 4.6-12 12-12 0 7.4-3.6 12-12 12Z" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M13 33h14" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></span><span class="brand-wordmark">Awaaz<span class="brand-period">.</span><small>COMMUNITY IN ACTION</small></span></a>
-                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarSupportedContent" aria-controls="navbarSupportedContent"
-                        aria-expanded="false" aria-label="Toggle navigation">
-                    <span class="navbar-toggler-icon"></span>
-                </button>
-                <div class="navbar-collapse collapse" id="navbarSupportedContent">
-                    <ul class="navbar-nav me-auto align-items-xxl-center">
-                        <li class="nav-item">
-                            <a class="nav-link" asp-area="" asp-controller="Home" asp-action="Index">Home</a>
-                        </li>
-                        <li class="nav-item"><a class="nav-link" asp-controller="PlantationEvents" asp-action="Index">Plantation events</a></li>
-                        <li class="nav-item"><a class="nav-link" asp-controller="Awareness" asp-action="Index">Awareness</a></li>
-                        <li class="nav-item"><a class="nav-link" asp-controller="Maps" asp-action="EventsPage">Explore map</a></li>
-                        <li class="nav-item"><a class="nav-link" asp-controller="Home" asp-action="Search">Search</a></li>
-                    </ul>
-                    <ul class="navbar-nav align-items-xxl-center gap-lg-2">
-                        @if (User.Identity?.IsAuthenticated == true)
-                        {
-                            <li class="nav-item">
-                                @if (User.IsInRole("Admin"))
-                                {
-                                    <a class="nav-link" asp-controller="Dashboard" asp-action="Admin">Dashboard</a>
-                                }
-                                else if (User.IsInRole("Organization"))
-                                {
-                                    <a class="nav-link" asp-controller="Dashboard" asp-action="Organization">Dashboard</a>
-                                }
-                                else
-                                {
-                                    <a class="nav-link" asp-controller="Dashboard" asp-action="Volunteer">Dashboard</a>
-                                }
-                            </li>
-                            @if (User.IsInRole("Admin"))
-                            {
-                                <li class="nav-item"><a class="nav-link" asp-controller="AdminEvents" asp-action="Index">Review events</a></li>
-                                <li class="nav-item"><a class="nav-link" asp-controller="AdminComplaints" asp-action="Index">Complaints</a></li>
-                            }
-                            else if (User.IsInRole("Organization"))
-                            {
-                                <li class="nav-item"><a class="nav-link" asp-controller="OrganizationEvents" asp-action="Index">My events</a></li>
-                            }
-                            else if (User.IsInRole("Volunteer"))
-                            {
-                                <li class="nav-item"><a class="nav-link" asp-controller="PlantationEvents" asp-action="MyRegistrations">My registrations</a></li>
-                                <li class="nav-item"><a class="nav-link" asp-controller="Certificates" asp-action="Index">Certificates</a></li>
-                            }
-                            <li class="nav-item"><vc:notification-bell></vc:notification-bell></li>
-                            <li class="nav-item">
-                                <form asp-controller="Account" asp-action="Logout" method="post" class="d-inline">
-                                    <button type="submit" class="btn btn-link nav-link">Sign out</button>
-                                </form>
-                            </li>
-                        }
-                        else
-                        {
-                            <li class="nav-item"><a class="nav-link" asp-controller="Account" asp-action="Login">Sign in</a></li>
-                            <li class="nav-item"><a class="btn btn-success btn-sm px-3" asp-controller="Account" asp-action="RegisterVolunteer">Join community</a></li>
-                        }
-                        <li class="nav-item"><a class="nav-link" asp-controller="Certificates" asp-action="Verify">Verify certificate</a></li>
-                    </ul>
+        <nav class="wrap nav-inner" aria-label="Main">
+            <a asp-controller="Home" asp-action="Index" aria-label="AAWAZ home"><partial name="_Brand" /></a>
+            <div class="offcanvas-xl offcanvas-end" tabindex="-1" id="navigation" aria-label="Navigation">
+                <div class="offcanvas-header">
+                    <partial name="_Brand" />
+                    <button class="btn-close" data-bs-dismiss="offcanvas" data-bs-target="#navigation" aria-label="Close menu"></button>
                 </div>
+                <div class="offcanvas-body">
+                    @foreach (var (section, target, label) in links)
+                    {
+                        var current = section == controller && (section is "Home" or "Certificates" ? action == target : true);
+                        <a class="nav-pill" asp-controller="@(section)" asp-action="@target" aria-current="@(current ? "page" : null)">@label</a>
+                    }
+                    @if (auth)
+                    {
+                        <a class="nav-pill" asp-controller="Dashboard" asp-action="@role" aria-current="@(controller == "Dashboard" ? "page" : null)">Dashboard</a>
+                    }
+                    else
+                    {
+                        <a class="nav-pill d-xl-none" asp-controller="Account" asp-action="Login">Sign in</a>
+                        <a class="btn btn-success d-xl-none" asp-controller="Account" asp-action="RegisterVolunteer">Join AAWAZ</a>
+                    }
+                </div>
+            </div>
+            <div class="nav-actions">
+                <a class="icon-button" id="open-search" asp-controller="Home" asp-action="Search" aria-label="Search" title="Search (Ctrl + K)"><svg class="icon"><use href="#search"/></svg></a>
+                @if (auth)
+                {
+                    if (ViewData["Offline"] is not true && (controller != "Home" || action is not ("Error" or "Status")))
+                    {
+                        @await Component.InvokeAsync("NotificationBell")
+                    }
+                    <div class="dropdown">
+                        <button type="button" class="avatar" data-bs-toggle="dropdown" aria-label="Account menu" aria-expanded="false">@string.Concat(name.Split('@')[0].Split(new[] { ' ', '.' }, StringSplitOptions.RemoveEmptyEntries).Take(2).Select(x => char.ToUpperInvariant(x[0])))</button>
+                        <div class="dropdown-menu dropdown-menu-end">
+                            <span class="dropdown-header">@role</span>
+                            <a class="dropdown-item" asp-controller="Dashboard" asp-action="@role">Dashboard</a>
+                            @if (role == "Admin")
+                            {
+                                <a class="dropdown-item" asp-controller="AdminEvents" asp-action="Index">Review events</a>
+                                <a class="dropdown-item" asp-controller="AdminComplaints" asp-action="Index">Complaints</a>
+                                <a class="dropdown-item" asp-controller="AdminAwareness" asp-action="Index">Campaigns</a>
+                            }
+                            else if (role == "Organization")
+                            {
+                                <a class="dropdown-item" asp-controller="OrganizationEvents" asp-action="Index">My events</a>
+                                <a class="dropdown-item" asp-controller="Evidence" asp-action="Pending">Review evidence</a>
+                            }
+                            else
+                            {
+                                <a class="dropdown-item" asp-controller="PlantationEvents" asp-action="MyRegistrations">My registrations</a>
+                                <a class="dropdown-item" asp-controller="Certificates" asp-action="Index">My certificates</a>
+                                <a class="dropdown-item" asp-controller="NoiseReports" asp-action="Index">Noise reports</a>
+                                <a class="dropdown-item" asp-controller="PlantationIssues" asp-action="Index">Plantation issues</a>
+                            }
+                            <form asp-controller="Account" asp-action="Logout" method="post"><button class="dropdown-item text-danger">Sign out</button></form>
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    <a class="nav-pill d-none d-sm-flex" asp-controller="Account" asp-action="Login">Sign in</a>
+                    <a class="btn btn-success d-none d-sm-inline-flex" asp-controller="Account" asp-action="RegisterVolunteer">Join AAWAZ <svg class="icon"><use href="#arrow"/></svg></a>
+                }
+                <button class="icon-button d-xl-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#navigation" aria-controls="navigation" aria-label="Open menu"><svg class="icon"><use href="#menu"/></svg></button>
             </div>
         </nav>
     </header>
-    <div class="container page-shell">
-        <main role="main" class="pb-3">
-            @if (ViewContext.RouteData.Values["controller"]?.ToString() != "Home" || ViewContext.RouteData.Values["action"]?.ToString() != "Index")
-            {
-                <nav class="trail" aria-label="Breadcrumb"><a asp-controller="Home" asp-action="Index">Home</a> / <span aria-current="page">@ViewData["Title"]</span></nav>
-            }
-            @if (TempData["StatusMessage"] is string message)
-            {
-                <div class="toast show notice" role="status"><div class="toast-body">@message <button type="button" class="btn-close float-end" data-bs-dismiss="toast" aria-label="Dismiss"></button></div></div>
-                TempData.Remove("StatusMessage");
-            }
-            @RenderBody()
-        </main>
+    <main id="content" class="wrap @(home ? "landing" : "page-shell")">
+        @if (!home && controller != "Account")
+        {
+            <nav class="trail" aria-label="Breadcrumb"><a asp-controller="Home" asp-action="Index">Home</a>
+                @if (action != "Index" && controller is "Awareness" or "PlantationEvents" or "AdminAwareness" or "AdminEvents" or "AdminComplaints" or "NoiseReports" or "PlantationIssues" or "OrganizationEvents")
+                {
+                    <a asp-controller="@controller" asp-action="Index">@(System.Text.RegularExpressions.Regex.Replace(controller, "([a-z])([A-Z])", "$1 $2"))</a>
+                }
+                <span aria-current="page">@ViewData["Title"]</span>
+            </nav>
+        }
+        @RenderBody()
+    </main>
+    <div id="notices" aria-live="polite">
+        @if (TempData["StatusMessage"] is string message)
+        {
+            <div class="notice" role="status"><span>@message</span><button class="btn-close" aria-label="Dismiss"></button></div>
+        }
     </div>
-
     <dialog id="confirm-action" aria-labelledby="confirm-title">
-        <h2 id="confirm-title" class="h4"></h2><p>Check your selection before continuing.</p>
-        <form method="dialog"><button class="btn btn-light" autofocus>Go back</button> <button class="btn btn-danger" value="yes">Confirm</button></form>
+        <h2 id="confirm-title" class="h4"></h2>
+        <p>Review your choice before continuing.</p>
+        <form method="dialog"><button class="btn btn-light" autofocus>Go back</button> <button class="btn btn-success" value="yes">Confirm</button></form>
+    </dialog>
+    <dialog id="quick-search" aria-label="Search AAWAZ">
+        <button class="btn-close float-end" aria-label="Close search" type="button"></button>
+        <h2 class="h4">Search AAWAZ</h2>
+        <form asp-controller="Home" asp-action="Search" method="get" class="search-line">
+            <input type="search" class="form-control" name="q" placeholder="Event or campaign title" aria-label="Event or campaign title" minlength="2" maxlength="80" autofocus required />
+            <button class="btn btn-success">Search</button>
+        </form>
+        <a asp-controller="Maps" asp-action="EventsPage">Explore the map</a> · <a asp-controller="Certificates" asp-action="Verify">Verify a certificate</a>
     </dialog>
     <footer class="site-footer">
-        <div class="container">
-            <div class="row g-4 align-items-center"><div class="col-md-7"><a class="footer-brand" asp-controller="Home" asp-action="Index"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 40 40" fill="none"><path d="M20 33V20m0 5c-7.2 0-12-4.6-12-11 7.4 0 12 3.6 12 11Zm0-5c0-7.2 4.6-12 12-12 0 7.4-3.6 12-12 12Z" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M13 33h14" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></span><strong>Awaaz.</strong></a><p class="mb-0 mt-2">Your voice for a greener, healthier community.</p></div><div class="col-md-5 text-md-end"><a asp-controller="Home" asp-action="Privacy">Privacy</a> · <a asp-controller="Certificates" asp-action="Verify">Verify certificate</a><span class="mx-2">·</span><span>© 2026 Awaaz App</span></div></div>
+        <div class="wrap footer-grid">
+            <div><a asp-controller="Home" asp-action="Index"><partial name="_Brand" /></a><p>Connecting neighbors to protect local trees, quiet streets and shared green spaces.</p></div>
+            <div><strong>Explore</strong><a asp-controller="PlantationEvents" asp-action="Index">Plantation events</a><a asp-controller="Maps" asp-action="EventsPage">Community map</a><a asp-controller="Awareness" asp-action="Index">Awareness</a></div>
+            <div><strong>Participate</strong><a asp-controller="Account" asp-action="RegisterVolunteer">Volunteer</a><a asp-controller="Account" asp-action="RegisterOrganization">Register an organization</a><a asp-controller="Certificates" asp-action="Verify">Verify a certificate</a></div>
+            <div><strong>Platform</strong><a asp-controller="Home" asp-action="Privacy">Privacy</a><a asp-controller="Home" asp-action="Search">Search AAWAZ</a><a href="/health/live" id="platform-status"><i></i>Platform status</a></div>
         </div>
+        <div class="wrap copyright">© @DateTime.UtcNow.Year AAWAZ</div>
     </footer>
     <script src="~/lib/jquery/dist/jquery.min.js"></script>
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    @if (controller == "Dashboard")
+    {
+        <script src="~/lib/chart/chart.umd.min.js" asp-append-version="true"></script>
+    }
     <script src="~/js/site.js" asp-append-version="true"></script>
     <script src="~/js/interface.js" asp-append-version="true"></script>
     @if (useMap)
     {
-        <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
-                integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
-                crossorigin=""></script>
+        <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
         <script src="~/js/maps.js" asp-append-version="true"></script>
     }
     @await RenderSectionAsync("Scripts", required: false)

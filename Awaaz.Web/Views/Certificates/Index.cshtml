@@ -3,11 +3,11 @@
     ViewData["Title"] = "My certificates";
 }
 <h1>My certificates</h1>
-@if (TempData["StatusMessage"] is string status) { <div class="alert alert-success">@status</div> }
+
 @if (TempData["ErrorMessage"] is string error) { <div class="alert alert-warning">@error</div> }
 @if (Model.Certificates.Count == 0)
 {
-    <div class="alert alert-info">No certificates are available yet. Certificates require an approved event, within-area GPS check-in, and accepted evidence.</div>
+    <partial name="_Empty" model='( "No certificates are available yet. Certificates require an approved event, within-area GPS check-in, and accepted evidence.", "My registrations", "PlantationEvents", "MyRegistrations" )' />
 }
 else
 {

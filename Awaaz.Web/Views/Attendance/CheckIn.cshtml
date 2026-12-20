@@ -5,7 +5,7 @@
 <h1>Event check-in</h1>
 <p class="lead">@Model.EventTitle</p>
 <p class="text-muted">Check-in is available from @Model.StartAtUtc.ToLocalTime().ToString("f") until @Model.EndAtUtc.ToLocalTime().ToString("f"). A GPS match records location assistance only; it does not prove that participation was completed.</p>
-@if (TempData["StatusMessage"] is string status) { <div class="alert alert-success">@status</div> }
+
 @if (TempData["ErrorMessage"] is string error) { <div class="alert alert-warning">@error</div> }
 @if (Model.AlreadyCheckedIn)
 {
@@ -16,8 +16,8 @@ else
     <form asp-action="CheckIn" asp-route-registrationId="@Model.RegistrationId" method="post" id="check-in-form">
         <input asp-for="Latitude" type="hidden" id="latitude" />
         <input asp-for="Longitude" type="hidden" id="longitude" />
-        <div asp-validation-summary="ModelOnly" class="text-danger"></div>
-        <p id="gps-status" class="alert alert-secondary">Press the button to request your browser location.</p>
+        <div asp-validation-summary="All" class="text-danger"></div>
+        <p id="gps-status" role="status" class="alert alert-secondary">Press the button to request your browser location.</p>
         <div class="mb-3"><label asp-for="Notes" class="form-label">Notes (optional)</label><textarea asp-for="Notes" class="form-control" rows="3"></textarea></div>
         <button type="button" class="btn btn-success" id="request-location">Request location and check in</button>
         <button type="submit" class="btn btn-outline-secondary" id="submit-unavailable">Record unavailable GPS result</button>
@@ -36,7 +36,7 @@ else
         document.getElementById("latitude").value = "";
         document.getElementById("longitude").value = "";
         status.textContent = "GPS will be recorded as unavailable.";
-        form.submit();
+
     });
     submit.addEventListener("click", () => {
         if (!navigator.geolocation) {
@@ -48,7 +48,7 @@ else
             document.getElementById("latitude").value = position.coords.latitude;
             document.getElementById("longitude").value = position.coords.longitude;
             status.textContent = "Location received. Submitting check-in...";
-            form.submit();
+            form.requestSubmit();
         }, error => {
             status.textContent = "Location unavailable (" + error.message + "). Use the unavailable GPS button if you want to record this result.";
         }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 });

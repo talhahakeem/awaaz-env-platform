@@ -1,8 +1,10 @@
 @model AwarenessCampaignInputViewModel
 @using Awaaz.Web.Models.Enums
 @{ ViewData["Title"] = "Edit campaign"; }
+<span class="eyebrow">Campaign studio</span>
 <h1>Edit awareness campaign</h1>
 <partial name="_Form" model="Model" />
+<a asp-action="Index" class="d-inline-block mt-3">Back to campaigns</a>
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
 }

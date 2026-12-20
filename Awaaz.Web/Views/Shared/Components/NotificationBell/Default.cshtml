@@ -1,8 +1,5 @@
 @model NotificationBellViewModel
-<a class="nav-link text-dark" asp-controller="Notifications" asp-action="Index" aria-label="Notifications">
-    Notifications
-    @if (Model.UnreadCount > 0)
-    {
-        <span class="badge rounded-pill text-bg-danger">@Model.UnreadCount</span>
-    }
+<a class="icon-button bell" asp-controller="Notifications" asp-action="Index" aria-label="Notifications, @Model.UnreadCount unread">
+    <svg class="icon"><use href="#bell"/></svg>
+    @if (Model.UnreadCount > 0) { <span>@Model.UnreadCount</span> }
 </a>

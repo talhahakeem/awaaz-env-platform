@@ -1,89 +1,100 @@
-﻿@model HomeViewModel
-@using Awaaz.Web.Models.Enums
+@model HomeViewModel
 @{
+    var artwork = 0;
     ViewData["Title"] = "Your voice for a greener community";
+    var stats = Model.Statistics;
+    var signedIn = User.Identity?.IsAuthenticated == true;
 }
-
-<section class="hero-panel mb-5">
-    <div class="hero-content">
-        <div class="hero-copy-column">
-            <span class="eyebrow"><span class="eyebrow-dot"></span> A stronger community starts here</span>
-            <h1 class="display-3 fw-bold mt-3">Your voice.<br /><span class="text-accent">A greener tomorrow.</span></h1>
-            <p class="hero-copy mt-4">Bring your neighbors together to grow greener spaces, raise local concerns, and make a lasting difference.</p>
-            <div class="d-flex flex-wrap gap-3 mt-4">
-                <a class="btn btn-success btn-lg px-4" asp-controller="PlantationEvents" asp-action="Index">Explore local events <span aria-hidden="true">→</span></a>
-                <a class="btn btn-outline-dark btn-lg px-4" asp-controller="Awareness" asp-action="Index">Discover Awaaz</a>
-            </div>
-            <div class="hero-trust mt-4"><span class="trust-avatar">A</span><span class="trust-avatar trust-avatar-two">+</span><span class="trust-avatar trust-avatar-three">✳</span><span>Small actions add up to a better place to live.</span></div>
-        </div>
-        <div class="hero-visual" aria-label="A greener neighborhood growing from community action">
-            <div class="hero-visual-label"><span class="visual-sparkle">✳</span><span>Good things grow<br /><strong>when we come together.</strong></span></div>
-            <div class="hero-sun"></div><div class="hero-hill hero-hill-back"></div><div class="hero-hill hero-hill-front"></div>
-            <svg class="hero-landscape" viewBox="0 0 520 390" fill="none" role="presentation" aria-hidden="true"><path d="M260 332V153m0 76c-78 0-130-50-130-120 80 0 130 39 130 120Zm0-49c0-79 50-130 130-130 0 80-39 130-130 130Z" stroke="#F6F4E9" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/><path d="M204 332h112" stroke="#F6F4E9" stroke-width="12" stroke-linecap="round"/><path d="M110 335v-55m0 22c-25 0-41-16-41-38 26 0 41 13 41 38Zm0-16c0-25 16-41 41-41 0 26-13 41-41 41Zm300 32v-66m0 29c-30 0-49-20-49-46 30 0 49 15 49 46Zm0-20c0-30 20-49 46-49 0 30-15 49-46 49Z" stroke="#EAF1CE" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            <div class="hero-stat-card"><span class="stat-card-icon">✳</span><span><strong>@Model.Statistics.ApprovedEvents</strong><small>approved local events</small></span></div>
-            <span class="hero-orbit hero-orbit-one">✳</span><span class="hero-orbit hero-orbit-two">·</span>
+<section class="hero">
+    <div class="hero-copy">
+        <span class="eyebrow"><svg class="icon"><use href="#voice"/></svg> Community climate action</span>
+        <h1>Your voice.<br /><em>Greener cities.</em></h1>
+        <p>Report neighborhood issues, join tree planting drives and see the difference you make together.</p>
+        <div class="actions">
+            <a class="btn btn-success btn-lg" asp-controller="PlantationEvents" asp-action="Index">Explore events <svg class="icon"><use href="#arrow"/></svg></a>
+            <a class="btn btn-outline-success btn-lg" asp-controller="Maps" asp-action="EventsPage"><svg class="icon"><use href="#map"/></svg> View map</a>
         </div>
     </div>
-    <div class="hero-bottom-line"><span>COMMUNITY</span><i></i><span>CARE</span><i></i><span>CHANGE</span><i></i><span>REPEAT</span></div>
-</section>
-
-<section class="stats-strip mb-5" aria-label="Awaaz App statistics">
-    <div class="row g-0">
-        <div class="col-6 col-lg-3 stat-item"><strong>@Model.Statistics.CommunityMembers</strong><span>community members</span></div>
-        <div class="col-6 col-lg-3 stat-item"><strong>@Model.Statistics.ApprovedEvents</strong><span>approved events</span></div>
-        <div class="col-6 col-lg-3 stat-item"><strong>@Model.Statistics.ReportsReceived</strong><span>reports received</span></div>
-        <div class="col-6 col-lg-3 stat-item"><strong>@Model.Statistics.PublishedCampaigns</strong><span>awareness campaigns</span></div>
-    </div>
-</section>
-
-<section class="section-space">
-    <div class="section-heading">
-        <div><span class="eyebrow">Why Awaaz?</span><h2 class="mt-2">Turn your concern into action.</h2></div>
-        <p class="text-muted">One place to participate, report, and make progress visible.</p>
-    </div>
-    <div class="row g-4 mt-2">
-        <div class="col-md-4"><div class="feature-card"><div class="feature-topline"><div class="feature-icon icon-leaf">✳</div><span class="feature-number">01</span></div><h3>Grow greener</h3><p>Find approved plantation events and join organizations creating healthier shared spaces.</p><a asp-controller="PlantationEvents" asp-action="Index">Find an event <span aria-hidden="true">→</span></a></div></div>
-        <div class="col-md-4"><div class="feature-card"><div class="feature-topline"><div class="feature-icon icon-sound">⌁</div><span class="feature-number">02</span></div><h3>Raise your voice</h3><p>Report noise pollution and plantation issues with clear, location-aware information.</p><a asp-controller="NoiseReports" asp-action="Create">Report a concern <span aria-hidden="true">→</span></a></div></div>
-        <div class="col-md-4"><div class="feature-card"><div class="feature-topline"><div class="feature-icon icon-people">+</div><span class="feature-number">03</span></div><h3>Learn together</h3><p>Explore practical environmental awareness campaigns prepared for your community.</p><a asp-controller="Awareness" asp-action="Index">Explore awareness <span aria-hidden="true">→</span></a></div></div>
-    </div>
-</section>
-
-<section class="section-space">
-    <div class="section-heading"><div><span class="eyebrow">Get involved</span><h2 class="mt-2">Upcoming community action</h2></div><a class="btn btn-outline-success" asp-controller="PlantationEvents" asp-action="Index">View all events</a></div>
-    @if (Model.UpcomingEvents.Count == 0)
-    {
-        <div class="empty-state mt-4"><div class="feature-icon icon-leaf mx-auto">✦</div><h3>No upcoming events yet</h3><p class="text-muted mb-0">Approved community events will appear here when organizations publish them.</p></div>
-    }
-    else
-    {
-        <div class="row g-4 mt-2">@foreach (var item in Model.UpcomingEvents)
+    <figure class="landscape">
+        <img src="~/images/planting-1400.webp" srcset="/images/planting-720.webp 720w, /images/planting-1400.webp 1400w" sizes="(max-width: 800px) 96vw, 600px" fetchpriority="high" width="1400" height="1120" alt="Two volunteers plant a sapling overlooking a mountain valley." />
+        @if (ViewData["Offline"] is not true)
         {
-            <div class="col-md-4"><article class="event-card h-100"><div class="event-date"><strong>@item.StartAtUtc.ToLocalTime().ToString("dd")</strong><span>@item.StartAtUtc.ToLocalTime().ToString("MMM")</span></div><div class="event-body"><span class="small text-muted">@item.OrganizationName</span><h3>@item.Title</h3><p class="small text-muted mb-2">⌖ @item.LocationDescription</p><p class="small mb-3">@item.RegistrationCount / @item.Capacity places filled</p><a class="stretched-link" asp-controller="PlantationEvents" asp-action="Details" asp-route-id="@item.Id">View event</a></div></article></div>
-        }</div>
+            <figcaption class="glass"><i class="pulse"></i> @stats.ApprovedEvents.ToString("N0") approved @(stats.ApprovedEvents == 1 ? "event" : "events")</figcaption>
+        }
+    </figure>
+</section>
+<section class="totals" aria-label="Community impact">
+    @foreach (var (symbol, count, label) in new[] {
+        ("people", stats.CommunityMembers, stats.CommunityMembers == 1 ? "Community member" : "Community members"), ("leaf", stats.ApprovedEvents, stats.ApprovedEvents == 1 ? "Approved event" : "Approved events"),
+        ("voice", stats.ReportsReceived, stats.ReportsReceived == 1 ? "Report submitted" : "Reports submitted"), ("book", stats.PublishedCampaigns, stats.PublishedCampaigns == 1 ? "Awareness campaign" : "Awareness campaigns") })
+    {
+        <div><span class="glyph"><svg class="icon"><use href="#@symbol"/></svg></span><div><strong>@(ViewData["Offline"] is true ? "—" : count.ToString("N0"))</strong><span>@label</span></div></div>
     }
 </section>
-
-<section class="campaign-section section-space">
-    <div class="section-heading"><div><span class="eyebrow">Stay informed</span><h2 class="mt-2">Awareness for everyday action</h2></div><a class="btn btn-outline-success" asp-controller="Awareness" asp-action="Index">All campaigns</a></div>
-    @if (Model.Campaigns.Count == 0)
-    {
-        <div class="empty-state mt-4"><div class="feature-icon icon-people mx-auto">+</div><h3>Campaigns are on the way</h3><p class="text-muted mb-0">Published environmental guidance will appear here.</p></div>
-    }
-    else
-    {
-        <div class="row g-4 mt-2">@foreach (var campaign in Model.Campaigns)
-        {
-            <div class="col-md-4"><article class="campaign-card h-100"><span class="badge rounded-pill text-bg-light">@campaign.Category</span><h3>@campaign.Title</h3><p class="small text-muted">@campaign.Language@(campaign.StartsAtUtc.HasValue ? " · " + campaign.StartsAtUtc.Value.ToLocalTime().ToString("dd MMM yyyy") : "")</p><a class="stretched-link" asp-controller="Awareness" asp-action="Details" asp-route-id="@campaign.Id">Read campaign</a></article></div>
-        }</div>
-    }
-</section>
-
-<section class="section-space">
-    <div class="section-heading"><div><span class="eyebrow">Our shared goals</span><h2 class="mt-2">Local action, global impact.</h2></div></div>
-    <div class="sdg-grid mt-3">
-        <div class="sdg-card sdg-health"><strong>03</strong><span>Good health<br />and well-being</span></div>
-        <div class="sdg-card sdg-city"><strong>11</strong><span>Sustainable cities<br />and communities</span></div>
-        <div class="sdg-card sdg-climate"><strong>13</strong><span>Climate<br />action</span></div>
-        <div class="sdg-card sdg-land"><strong>15</strong><span>Life<br />on land</span></div>
+@if (ViewData["Offline"] is true) { <p role="status" class="alert alert-info">Community activity is temporarily unavailable. Please check back shortly.</p> }
+<section class="chapter">
+    <span class="eyebrow">How it works</span>
+    <h2>Make an impact close to home.</h2>
+    <div class="triptych">
+        <article><span class="glyph"><svg class="icon"><use href="#pin"/></svg></span><small>01</small>
+            <h3>Report an issue</h3><p>Share a location and photo so reviewers can follow up on a damaged tree or excessive noise.</p>
+            <div class="actions"><a asp-controller="PlantationIssues" asp-action="Create">Tree issue</a><a asp-controller="NoiseReports" asp-action="Create">Noise report</a></div>
+        </article>
+        <article><span class="glyph"><svg class="icon"><use href="#leaf"/></svg></span><small>02</small>
+            <h3>Join a planting drive</h3><p>Find a local event, reserve a spot and check in when you arrive.</p>
+            <a asp-controller="PlantationEvents" asp-action="Index">Find a drive <svg class="icon"><use href="#arrow"/></svg></a>
+        </article>
+        <article><span class="glyph"><svg class="icon"><use href="#award"/></svg></span><small>03</small>
+            <h3>Earn a certificate</h3><p>Submit a photo of your work. Once your participation is verified, share your certificate.</p>
+            <a asp-controller="Certificates" asp-action="Verify">Verify a certificate <svg class="icon"><use href="#arrow"/></svg></a>
+        </article>
     </div>
+</section>
+<section class="chapter">
+    <span class="eyebrow">In the field</span>
+    <div class="section-title"><h2>Upcoming planting drives</h2><a asp-controller="PlantationEvents" asp-action="Index">All events <svg class="icon"><use href="#arrow"/></svg></a></div>
+    @if (!Model.UpcomingEvents.Any())
+    {
+        <partial name="_Empty" model='("No upcoming drives yet", "Browse the community map", "Maps", "EventsPage")' />
+    }
+    <div class="triptych">
+        @foreach (var item in Model.UpcomingEvents)
+        {
+            <article class="story">
+                <img loading="lazy" src="@Url.Action("Cover","PlantationEvents",new { id = item.Id, artwork = artwork++ % 4 })" alt="" />
+                <span class="eyebrow">@item.StartAtUtc.ToString("dd MMM yyyy") · @item.OrganizationName</span>
+                <h3>@item.Title</h3><p>@item.LocationDescription<br />@item.RegistrationCount of @item.Capacity places filled</p>
+                <a class="stretched-link" asp-controller="PlantationEvents" asp-action="Details" asp-route-id="@item.Id">View event <svg class="icon"><use href="#arrow"/></svg></a>
+            </article>
+        }
+    </div>
+</section>
+<section class="chapter">
+    <span class="eyebrow">Awareness</span>
+    <div class="section-title"><h2>Active campaigns</h2><a asp-controller="Awareness" asp-action="Index">All campaigns <svg class="icon"><use href="#arrow"/></svg></a></div>
+    @if (!Model.Campaigns.Any())
+    {
+        <partial name="_Empty" model='("No active campaigns right now", "Browse all campaigns", "Awareness", "Index")' />
+    }
+    <div class="triptych">
+        @foreach (var campaign in Model.Campaigns)
+        {
+            <article class="story">
+                <img loading="lazy" src="@(campaign.HasCover ? Url.Action("Cover","Awareness",new {id = campaign.Id}) : "/images/cover-" + ((artwork++ + 2) % 4) + ".webp")" alt="" />
+                <span class="eyebrow">@campaign.Category</span><h3>@campaign.Title</h3>
+                <p>@campaign.Language @campaign.StartsAtUtc?.ToString("· dd MMM yyyy")</p>
+                <a class="stretched-link" asp-controller="Awareness" asp-action="Details" asp-route-id="@campaign.Id">Read campaign <svg class="icon"><use href="#arrow"/></svg></a>
+            </article>
+        }
+    </div>
+</section>
+<section class="chapter atlas">
+    <div><span class="eyebrow">Community map</span><h2>What’s growing nearby?</h2>
+    <p>Explore approved events and find your next planting site.</p>
+    <a asp-controller="Maps" asp-action="EventsPage" class="btn btn-outline-success">Open map <svg class="icon"><use href="#map"/></svg></a></div>
+    <div class="map-art" aria-hidden="true"><svg viewBox="0 0 500 220" preserveAspectRatio="xMidYMid slice"><path fill="#c5e6ca" d="M0 0h500v220H0z"/><path fill="#e6eedb" d="M0 0h210l120 80 170 40v100H140L0 60z"/><path stroke="#93d1cc" stroke-width="30" fill="none" d="M-30 170Q135 240 220 90T510 60"/><g fill="none" stroke="white" stroke-width="6"><path d="M0 20 160 155 370 25 510 150M-20 120 110 10 350 190 510 95M0 212 300 0m-35 220L510 35M50 0l260 220M300 0l200 220"/><path stroke-width="12" d="M-10 70Q200 20 320 120T530 160"/></g></svg><svg class="icon"><use href="#pin"/></svg></div>
+</section>
+<section class="final-band"><h2>Grow something together.</h2>
+    @if (signedIn) { <a class="btn btn-light" asp-controller="PlantationEvents" asp-action="Index">Find an event</a> }
+    else { <a class="btn btn-light" asp-controller="Account" asp-action="RegisterVolunteer">Join AAWAZ <svg class="icon"><use href="#arrow"/></svg></a> }
 </section>

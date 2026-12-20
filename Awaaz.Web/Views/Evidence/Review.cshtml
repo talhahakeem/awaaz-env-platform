@@ -7,7 +7,7 @@
 <a class="btn btn-outline-primary mb-3" asp-action="Download" asp-route-id="@Model.Id">Open private image</a>
 <form asp-action="Review" asp-route-id="@Model.Id" method="post">
     <input asp-for="Id" type="hidden" />
-    <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+    <div asp-validation-summary="All" class="text-danger"></div>
     <div class="mb-3"><label asp-for="ReviewRemarks" class="form-label"></label><textarea asp-for="ReviewRemarks" class="form-control" rows="3"></textarea><span asp-validation-for="ReviewRemarks" class="text-danger"></span></div>
     <button class="btn btn-success" name="Status" value="Accepted" type="submit">Accept evidence</button>
     <button class="btn btn-danger" name="Status" value="Rejected" type="submit">Reject evidence</button>

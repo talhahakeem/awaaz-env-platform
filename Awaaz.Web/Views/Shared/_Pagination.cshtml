@@ -3,9 +3,9 @@
 {
     <nav aria-label="List pages" class="my-4">
         <ul class="pagination pagination-sm justify-content-center">
-            <li class="page-item @(Model.Page <= 1 ? "disabled" : "")"><a class="page-link" asp-route-page="@(Model.Page - 1)" asp-route-status="@Model.FilterValue" asp-route-category='@Context.Request.Query["category"].ToString()' asp-route-pageSize='@Context.Request.Query["pageSize"].ToString()'>Previous</a></li>
+            <li class="page-item @(Model.Page <= 1 ? "disabled" : "")"><a class="page-link" aria-disabled="@(Model.Page <= 1 ? "true" : null)" tabindex="@(Model.Page <= 1 ? "-1" : null)" asp-route-page="@(Model.Page - 1)" asp-route-status="@Model.FilterValue" asp-route-category='@Context.Request.Query["category"].ToString()' asp-route-pageSize='@Context.Request.Query["pageSize"].ToString()'>Previous</a></li>
             <li class="page-item disabled"><span class="page-link">Page @Model.Page of @Model.TotalPages</span></li>
-            <li class="page-item @(Model.Page >= Model.TotalPages ? "disabled" : "")"><a class="page-link" asp-route-page="@(Model.Page + 1)" asp-route-status="@Model.FilterValue" asp-route-category='@Context.Request.Query["category"].ToString()' asp-route-pageSize='@Context.Request.Query["pageSize"].ToString()'>Next</a></li>
+            <li class="page-item @(Model.Page >= Model.TotalPages ? "disabled" : "")"><a class="page-link" aria-disabled="@(Model.Page >= Model.TotalPages ? "true" : null)" tabindex="@(Model.Page >= Model.TotalPages ? "-1" : null)" asp-route-page="@(Model.Page + 1)" asp-route-status="@Model.FilterValue" asp-route-category='@Context.Request.Query["category"].ToString()' asp-route-pageSize='@Context.Request.Query["pageSize"].ToString()'>Next</a></li>
         </ul>
     </nav>
 }

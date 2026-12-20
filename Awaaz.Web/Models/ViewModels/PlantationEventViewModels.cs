@@ -5,6 +5,8 @@ namespace Awaaz.Web.Models.ViewModels;
 
 public sealed class PlantationEventInputViewModel : IValidatableObject
 {
+    [Display(Name = "Event cover (optional)")]
+    public IFormFile? CoverImage { get; set; }
     public Guid Id { get; set; }
 
     [Required, StringLength(200)]
@@ -155,6 +157,8 @@ public sealed class VolunteerRegistrationListViewModel
 
 public sealed class VolunteerRegistrationItemViewModel
 {
+    public Guid? CertificateId { get; init; }
+    public bool EligibleForCertificate { get; init; }
     public Guid RegistrationId { get; init; }
     public Guid EventId { get; init; }
     public string EventTitle { get; init; } = string.Empty;
