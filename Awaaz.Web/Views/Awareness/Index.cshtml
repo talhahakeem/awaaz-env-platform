@@ -11,3 +11,5 @@
 </form>
 @if (Model.Campaigns.Count == 0) { <div class="alert alert-info">No published awareness campaigns are available.</div> }
 else { <div class="row g-4">@foreach (var campaign in Model.Campaigns) { <div class="col-md-6 col-lg-4"><article class="card h-100 shadow-sm"><div class="card-body d-flex flex-column"><h2 class="h5">@campaign.Title</h2><p class="small text-muted">@campaign.Category · @campaign.Language</p>@if (campaign.StartsAtUtc.HasValue || campaign.EndsAtUtc.HasValue) { <p class="small">@campaign.StartsAtUtc?.ToLocalTime().ToString("dd MMM yyyy") - @campaign.EndsAtUtc?.ToLocalTime().ToString("dd MMM yyyy")</p> }<a class="btn btn-outline-success mt-auto" asp-action="Details" asp-route-id="@campaign.Id">Read campaign</a></div></article></div> }</div> }
+
+<partial name="_Pagination" model='((PaginationViewModel)ViewData["Pager"]!)' />

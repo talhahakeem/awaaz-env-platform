@@ -3,11 +3,23 @@
     ViewData["Title"] = "Verify certificate";
 }
 <h1>Verify certificate</h1>
-<form asp-action="Verify" method="get" class="row g-2 mb-4"><div class="col-md-8"><label for="certificateNumber" class="visually-hidden">Certificate number</label><input id="certificateNumber" name="certificateNumber" value="@Model.CertificateNumber" class="form-control" placeholder="Enter certificate number" /></div><div class="col-auto"><button class="btn btn-success" type="submit">Verify</button></div></form>
+<form asp-action="Verify" method="get" class="verify-form row g-2 mb-4"><div class="col-md-8"><label for="certificateNumber" class="visually-hidden">Certificate number</label><input id="certificateNumber" required maxlength="100" name="certificateNumber" value="@Model.CertificateNumber" class="form-control" placeholder="Enter certificate number" /></div><div class="col-auto"><button class="btn btn-success" type="submit">Verify</button></div></form>
 @if (Model.IsValid)
 {
-    <div class="alert alert-success"><strong>Valid certificate</strong></div>
-    <dl class="row"><dt class="col-sm-3">Certificate number</dt><dd class="col-sm-9">@Model.CertificateNumber</dd><dt class="col-sm-3">Volunteer</dt><dd class="col-sm-9">@Model.VolunteerName</dd><dt class="col-sm-3">Event</dt><dd class="col-sm-9">@Model.EventTitle</dd><dt class="col-sm-3">Organization</dt><dd class="col-sm-9">@Model.OrganizationName</dd><dt class="col-sm-3">Issue date</dt><dd class="col-sm-9">@Model.IssuedAtUtc?.ToLocalTime().ToString("f")</dd></dl>
+    var link = Url.Action("Verify", "Certificates", new { certificateNumber = Model.CertificateNumber }, "https",
+        "awaaz-env-platform-7f193-d0fweeh0h9hddzee.eastasia-01.azurewebsites.net")!;
+    using var data = QRCoder.QRCodeGenerator.GenerateQrCode(link, QRCoder.QRCodeGenerator.ECCLevel.M);
+    using var qr = new QRCoder.PngByteQRCode(data);
+    <article class="credential">
+        <span class="badge bg-success">✓ Valid certificate</span>
+        <h2>Certificate of participation</h2>
+        <p>Presented to</p><strong>@Model.VolunteerName</strong>
+        <p>For participating in <b>@Model.EventTitle</b><br />Hosted by @Model.OrganizationName</p>
+        <img width="144" height="144" alt="Scan to verify this certificate" src="data:image/png;base64,@Convert.ToBase64String(qr.GetGraphic(5))" />
+        <p>Issued @Model.IssuedAtUtc?.ToString("dd MMM yyyy")</p>
+        <code>@Model.CertificateNumber</code>
+        <div class="mt-3 d-print-none"><button class="btn btn-success" data-share="@link">Copy verification link</button> <button class="btn btn-outline-success" onclick="window.print()">Print</button></div>
+    </article>
 }
 else if (!string.IsNullOrWhiteSpace(Model.CertificateNumber))
 {

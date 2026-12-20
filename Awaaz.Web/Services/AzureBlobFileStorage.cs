@@ -52,9 +52,16 @@ public sealed class AzureBlobFileStorage : IProtectedFileStorage
         ValidateImageMetadata(originalFileName, contentType, length);
         await using var buffered = new MemoryStream();
         var header = new byte[12];
-        var headerLength = await content.ReadAsync(header, cancellationToken);
+        var headerLength = await content.ReadAtLeastAsync(header, header.Length, false, cancellationToken);
         if (!IsSupportedImage(header, headerLength, contentType))
             throw new InvalidDataException("The uploaded file is not a valid image of the declared type.");
+        if (content.CanSeek)
+        {
+            if (content.Length != length) throw new InvalidDataException("Invalid image size.");
+            content.Position = 0;
+            return await SaveAsync(content, Path.GetExtension(originalFileName), originalFileName,
+                contentType, length, cancellationToken);
+        }
         await buffered.WriteAsync(header.AsMemory(0, headerLength), cancellationToken);
         await content.CopyToAsync(buffered, cancellationToken);
         buffered.Position = 0;

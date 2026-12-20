@@ -1,0 +1,27 @@
+<div class="insights mb-4">
+@foreach (var (key, title) in new[] { ("Trend", "Plantation signups · 6 months"), ("Breakdown", "Complaint status"), ("Impact", "Community impact") })
+{
+    var data = (Dictionary<string, int>)ViewData[key]!;
+    var max = Math.Max(1, data.Values.Max());
+    <section class="card p-3">
+        <h2 class="h6 fw-bold">@title</h2>
+        @if (data.Values.All(v => v == 0))
+        {
+            <p class="text-muted">No activity recorded yet.</p>
+            <a asp-controller="PlantationEvents" asp-action="Index">Browse events</a>
+        }
+        else
+        {
+            <div class="bars">
+            @foreach (var (label, count) in data)
+            {
+                <button type="button" aria-pressed="false" class="metric">
+                    <span>@label</span><i style="--amount:@(100L * count / max)%"></i><b>@count</b>
+                </button>
+            }
+            </div>
+            <output class="small mt-2">Select a bar to highlight it</output>
+        }
+    </section>
+}
+</div>

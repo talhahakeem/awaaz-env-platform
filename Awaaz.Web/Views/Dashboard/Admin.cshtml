@@ -26,6 +26,10 @@
     <div class="col-6 col-lg-3"><div class="card h-100 shadow-sm"><div class="card-body"><div class="text-muted small">Noise reports</div><div class="display-6">@Model.Statistics.TotalNoiseReports</div></div></div></div>
     <div class="col-6 col-lg-3"><div class="card h-100 shadow-sm"><div class="card-body"><div class="text-muted small">Unresolved complaints</div><div class="display-6">@Model.Statistics.UnresolvedComplaints</div></div></div></div>
 </div>
+@{
+    ViewData["Impact"] = new Dictionary<string, int> { ["Volunteers"] = Model.Statistics.TotalVolunteers, ["Organizations"] = Model.Statistics.TotalOrganizations, ["Events"] = Model.Statistics.TotalPlantationEvents };
+}
+<partial name="_Impact" />
 <div class="row g-4">
     <div class="col-lg-6"><section class="card shadow-sm h-100"><div class="card-header fw-semibold">Recently registered users</div><div class="card-body p-0"><partial name="_EmptyOrTable" model='new { Empty = "No users have registered yet.", Rows = Model.RecentUsers.Select(x => new[] { x.FullName, x.Email, x.CreatedAtUtc.ToLocalTime().ToString("dd MMM yyyy") }).ToList() }' /></div></section></div>
     <div class="col-lg-6"><section class="card shadow-sm h-100"><div class="card-header fw-semibold">Recently submitted complaints</div><div class="card-body p-0"><partial name="_EmptyOrTable" model='new { Empty = "No complaints have been submitted.", Rows = Model.RecentComplaints.Select(x => new[] { x.ComplaintReference, x.SourceType, x.Status.ToString() }).ToList() }' /></div></section></div>

@@ -44,10 +44,9 @@ public sealed class CertificatesController(
     public async Task<IActionResult> Generate(Guid registrationId)
     {
         var userId = GetUserId();
-        await using var transaction = await dbContext.Database.BeginTransactionAsync(
-            System.Data.IsolationLevel.Serializable);
 
-        var registration = await dbContext.PlantationRegistrations
+
+        var registration = await dbContext.PlantationRegistrations.AsNoTracking()
             .Include(x => x.PlantationEvent)
                 .ThenInclude(x => x.OrganizationProfile)
             .Include(x => x.VolunteerUser)
@@ -64,7 +63,6 @@ public sealed class CertificatesController(
             .SingleOrDefaultAsync(x => x.PlantationRegistrationId == registrationId);
         if (existing is not null)
         {
-            await transaction.CommitAsync();
             return RedirectToAction(nameof(Details), new { id = existing.Id });
         }
 
@@ -101,9 +99,19 @@ public sealed class CertificatesController(
         dbContext.Certificates.Add(certificate);
         audit.Add("CertificateIssued", "Certificate", certificate.Id,
             "Participation certificate issued after eligibility checks.", User);
-        await ProtectedUploadCleanup.PersistWithCompensationAsync(storage, stored.StorageKey,
-            () => dbContext.SaveChangesAsync(HttpContext.RequestAborted), logger, CancellationToken.None);
-        await transaction.CommitAsync();
+        // Save certificate and audit together. The unique registration index arbitrates concurrent requests.
+        try
+        {
+            await ProtectedUploadCleanup.PersistWithCompensationAsync(storage, stored.StorageKey,
+                () => dbContext.SaveChangesAsync(HttpContext.RequestAborted), logger, CancellationToken.None);
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is Microsoft.Data.SqlClient.SqlException { Number: 2601 or 2627 })
+        {
+            var winner = await dbContext.Certificates.AsNoTracking()
+                .SingleOrDefaultAsync(x => x.PlantationRegistrationId == registrationId);
+            if (winner is null) throw;
+            return RedirectToAction(nameof(Details), new { id = winner.Id });
+        }
         await notifications.CreateAsync(userId, "CertificateIssued",
             "Certificate issued",
             $"Your certificate for \"{registration.PlantationEvent.Title}\" is ready.",

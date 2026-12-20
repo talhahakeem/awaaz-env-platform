@@ -59,6 +59,15 @@ public sealed class PlantationEventsController(ApplicationDbContext dbContext, I
     [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("Sensitive")]
     public async Task<IActionResult> Register(Guid id)
     {
+        return await dbContext.Database.CreateExecutionStrategy().ExecuteAsync(() =>
+        {
+            dbContext.ChangeTracker.Clear();
+            return RegisterCoreAsync(id);
+        });
+    }
+
+    private async Task<IActionResult> RegisterCoreAsync(Guid id)
+    {
         var userId = GetCurrentUserId();
         await using var transaction = await dbContext.Database.BeginTransactionAsync(
             System.Data.IsolationLevel.Serializable);

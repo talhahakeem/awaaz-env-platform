@@ -11,11 +11,16 @@ namespace Awaaz.Web.Controllers;
 public sealed class AwarenessController(ApplicationDbContext db, IProtectedFileStorage storage) : Controller
 {
     [AllowAnonymous]
-    public async Task<IActionResult> Index(AwarenessCampaignCategory? category = null)
+    public async Task<IActionResult> Index(AwarenessCampaignCategory? category = null, int page = 1)
     {
         var query = db.AwarenessCampaigns.AsNoTracking().Where(x => x.Status == AwarenessCampaignStatus.Published);
         if (category.HasValue) query = query.Where(x => x.Category == category.Value);
+        const int size = 12;
+        var pages = Math.Max(1, (int)Math.Ceiling(await query.CountAsync() / (double)size));
+        page = Math.Clamp(page, 1, pages);
+        ViewData["Pager"] = new PaginationViewModel { Page = page, TotalPages = pages };
         var campaigns = await query.OrderByDescending(x => x.StartsAtUtc ?? x.CreatedAtUtc)
+            .ThenBy(x => x.Id).Skip((page - 1) * size).Take(size)
             .Select(x => new AwarenessCampaignListItemViewModel
             {
                 Id = x.Id, Title = x.Title, Category = x.Category, Language = x.Language,

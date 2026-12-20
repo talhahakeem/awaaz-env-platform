@@ -1,0 +1,17 @@
+@model IReadOnlyList<Awaaz.Web.Controllers.HomeController.SearchItem>
+@{
+    ViewData["Title"] = "Search";
+}
+<h1>Explore the community</h1>
+<form method="get" class="d-flex gap-2 my-4">
+    <input type="search" name="q" value="@ViewData["Query"]" required minlength="2" maxlength="80" class="form-control" aria-label="Search events and campaigns" placeholder="Event or campaign title" />
+    <button class="btn btn-success">Search</button>
+</form>
+@if (Model.Count == 0)
+{
+    <div class="empty-state">@(string.IsNullOrEmpty(ViewData["Query"] as string) ? "Enter at least two characters." : "No matches. Try another title.") <a asp-controller="PlantationEvents" asp-action="Index">Browse events</a></div>
+}
+@foreach (var result in Model)
+{
+    <a class="card p-3 mb-2 text-decoration-none" asp-controller="@result.Section" asp-action="Details" asp-route-id="@result.Id"><small class="eyebrow">@(result.Section == "Awareness" ? "Campaign" : "Plantation event")</small>@result.Title</a>
+}

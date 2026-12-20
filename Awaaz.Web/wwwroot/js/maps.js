@@ -29,7 +29,7 @@ function awaazMap(element, markers, emptyText) {
     }
 
     const bounds = L.latLngBounds();
-    valid.forEach(marker => {
+    const pins = valid.map(marker => {
         const position = [Number(marker.latitude), Number(marker.longitude)];
         bounds.extend(position);
         const icon = L.divIcon({
@@ -41,11 +41,34 @@ function awaazMap(element, markers, emptyText) {
         const detailsLink = marker.detailsUrl
             ? `<a class="awaaz-map-link" href="${escapeHtml(marker.detailsUrl)}">Open details</a>`
             : "";
-        L.marker(position, { icon, title: marker.title })
+        const pin = L.marker(position, { icon, title: marker.title })
             .addTo(map)
             .bindPopup(`<div class="awaaz-info-window"><strong>${escapeHtml(marker.title)}</strong>` +
                 `<p>${escapeHtml(marker.details)}</p>${detailsLink}</div>`);
+        return { pin, marker };
     });
+    const tools = document.createElement("div");
+    tools.className = "map-tools";
+    tools.innerHTML = '<input class="form-control" type="search" aria-label="Filter loaded locations" placeholder="Filter loaded locations"><select class="form-select" aria-label="Location type"><option value="">All types</option></select><output></output>';
+    (element.closest(".map-panel") || element).before(tools);
+    const [search, category, total] = tools.children;
+    const types = new Set(valid.map(m => m.type).filter(Boolean));
+    types.forEach(type => category.add(new Option(type, type)));
+    category.hidden = types.size < 2;
+    function filter() {
+        const visible = [];
+        for (const { pin, marker } of pins) {
+            if ((!category.value || marker.type === category.value) &&
+                (marker.title + " " + marker.details).toLowerCase().includes(search.value.trim().toLowerCase())) {
+                pin.addTo(map);
+                visible.push(pin.getLatLng());
+            } else pin.remove();
+        }
+        total.textContent = visible.length + " of " + pins.length + " locations";
+        if (visible.length) map.fitBounds(visible, { padding: [40, 40], maxZoom: 15 });
+    }
+    search.oninput = category.onchange = filter;
+    total.textContent = pins.length + " locations";
     map.fitBounds(bounds, { padding: [48, 48], maxZoom: 16 });
     return map;
 }
@@ -121,6 +144,13 @@ function showMapMessage(element, message) {
         element.appendChild(messageElement);
     }
     messageElement.textContent = message;
+    if (element.classList.contains("leaflet-container")) {
+        const dismiss = document.createElement("button");
+        dismiss.className = "btn btn-light";
+        dismiss.textContent = "Dismiss";
+        dismiss.onclick = () => messageElement.remove();
+        messageElement.append(dismiss);
+    }
 }
 
 function escapeHtml(value) {

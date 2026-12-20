@@ -114,6 +114,15 @@ public sealed class AccountController(
             return View(model);
         }
 
+        return await dbContext.Database.CreateExecutionStrategy().ExecuteAsync(() =>
+        {
+            dbContext.ChangeTracker.Clear();
+            return RegisterOrganizationCoreAsync(model);
+        });
+    }
+
+    private async Task<IActionResult> RegisterOrganizationCoreAsync(OrganizationRegistrationViewModel model)
+    {
         await using var transaction = await dbContext.Database.BeginTransactionAsync();
         var user = new ApplicationUser
         {

@@ -32,8 +32,39 @@ public sealed class MvcHardeningIntegrationTests
 
         Assert.Equal(System.Net.HttpStatusCode.OK, live.StatusCode);
         Assert.Equal(System.Net.HttpStatusCode.OK, ready.StatusCode);
+        Assert.Contains("Healthy", readyBody);
         Assert.DoesNotContain("Server=", readyBody, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("Exception", readyBody, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task FailedSqlProbeReturnsSanitized503AndLiveStaysAvailable()
+    {
+        using var factory = new TestApplicationFactory();
+        using var broken = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+        {
+            services.RemoveAll<DbContextOptions<ApplicationDbContext>>();
+            services.RemoveAll<IDbContextOptionsConfiguration<ApplicationDbContext>>();
+            services.AddDbContext<ApplicationDbContext>(options => options.UseSqlServer("InvalidKey=private-marker"));
+        }));
+        using var client = broken.CreateClient();
+        using var response = await client.GetAsync("/health/ready");
+        Assert.Equal(System.Net.HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        Assert.Equal("{\"status\":\"Unavailable\"}", await response.Content.ReadAsStringAsync());
+        Assert.Equal(System.Net.HttpStatusCode.OK, (await client.GetAsync("/health/live")).StatusCode);
+    }
+
+    [Fact]
+    public async Task SearchFindsPublicEventsAndModerationRequiresAntiforgery()
+    {
+        using var factory = new TestApplicationFactory();
+        await SeedEventsAsync(factory.Services);
+        var client = factory.CreateClient();
+        Assert.Contains("Event 01", await client.GetStringAsync("/Home/Search?q=Event%2001"));
+        Assert.DoesNotContain("Event 02", await client.GetStringAsync("/Home/Search?q=Event%2001"));
+        var admin = factory.CreateClientWithRole("Admin");
+        using var response = await admin.PostAsync("/Dashboard/ReviewOrganization", new FormUrlEncodedContent([]));
+        Assert.Equal(System.Net.HttpStatusCode.BadRequest, response.StatusCode);
     }
 
     [Fact]

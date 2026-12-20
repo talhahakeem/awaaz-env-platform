@@ -20,7 +20,7 @@ public sealed class MapsController(ApplicationDbContext db) : Controller
                 x.Latitude >= -90 && x.Latitude <= 90 && x.Longitude >= -180 && x.Longitude <= 180 &&
                 (x.Latitude != 0 || x.Longitude != 0))
             .Select(x => new { x.Title, x.StartAtUtc, x.Latitude, x.Longitude, x.OrganizationProfile.OrganizationName, x.Id })
-            .OrderBy(x => x.StartAtUtc)
+            .OrderBy(x => x.StartAtUtc).ThenBy(x => x.Id)
             .Skip((page - 1) * pageSize).Take(pageSize)
             .ToListAsync();
         return Json(events.Select(x => new MapMarkerViewModel
@@ -64,7 +64,7 @@ public sealed class MapsController(ApplicationDbContext db) : Controller
             x.CreatedAtUtc,
             ComplaintId = x.Complaint == null ? (Guid?)null : x.Complaint.Id,
             ComplaintStatus = x.Complaint == null ? (ComplaintStatus?)null : x.Complaint.Status
-        }).OrderByDescending(x => x.CreatedAtUtc).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
+        }).OrderByDescending(x => x.CreatedAtUtc).ThenBy(x => x.Id).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
         return Json(reports.Select(x => new MapMarkerViewModel
         {
             Type = "Noise report",
@@ -103,7 +103,7 @@ public sealed class MapsController(ApplicationDbContext db) : Controller
             x.CreatedAtUtc,
             ComplaintId = x.Complaint == null ? (Guid?)null : x.Complaint.Id,
             ComplaintStatus = x.Complaint == null ? (ComplaintStatus?)null : x.Complaint.Status
-        }).OrderByDescending(x => x.CreatedAtUtc).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
+        }).OrderByDescending(x => x.CreatedAtUtc).ThenBy(x => x.Id).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
         return Json(issues.Select(x => new MapMarkerViewModel
         {
             Type = "Plantation issue",

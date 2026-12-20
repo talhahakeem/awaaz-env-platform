@@ -24,6 +24,7 @@ public sealed class DashboardController(ApplicationDbContext dbContext, IAuditSe
             ComplaintStatus.Forwarded
         };
 
+        await LoadImpactAsync(null);
         var model = new AdminDashboardViewModel
         {
             Statistics = new DashboardStatistics
@@ -261,6 +262,7 @@ public sealed class DashboardController(ApplicationDbContext dbContext, IAuditSe
         var registrations = dbContext.PlantationRegistrations
             .Where(x => x.VolunteerUserId == userId);
 
+        await LoadImpactAsync(userId);
         var model = new VolunteerDashboardViewModel
         {
             RegisteredEvents = await registrations.CountAsync(),
@@ -344,5 +346,29 @@ public sealed class DashboardController(ApplicationDbContext dbContext, IAuditSe
         return Guid.TryParse(value, out var userId)
             ? userId
             : throw new InvalidOperationException("The authenticated user ID is invalid.");
+    }
+
+    private async Task LoadImpactAsync(Guid? volunteer)
+    {
+        var now = DateTime.UtcNow;
+        var start = new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc).AddMonths(-5);
+        var registrations = dbContext.PlantationRegistrations.AsNoTracking()
+            .Where(x => x.RegisteredAtUtc >= start && x.RegisteredAtUtc <= now &&
+                x.RegistrationStatus != PlantationRegistrationStatus.Cancelled);
+        var complaints = dbContext.Complaints.AsNoTracking();
+        if (volunteer is Guid id)
+        {
+            registrations = registrations.Where(x => x.VolunteerUserId == id);
+            complaints = complaints.Where(x => x.ReporterUserId == id);
+        }
+        var monthly = await registrations.GroupBy(x => x.RegisteredAtUtc.Month)
+            .Select(g => new { Month = g.Key, Total = g.Count() }).ToListAsync(HttpContext.RequestAborted);
+        var statuses = await complaints.GroupBy(x => x.Status)
+            .Select(g => new { Status = g.Key, Total = g.Count() }).ToListAsync(HttpContext.RequestAborted);
+        ViewData["Trend"] = Enumerable.Range(0, 6).Select(i => start.AddMonths(i))
+            .ToDictionary(m => m.ToString("MMM yyyy"), m => monthly.FirstOrDefault(x => x.Month == m.Month)?.Total ?? 0);
+        ViewData["Breakdown"] = Enum.GetValues<ComplaintStatus>().ToDictionary(
+            status => status == ComplaintStatus.InReview ? "In review" : status.ToString(),
+            status => statuses.FirstOrDefault(x => x.Status == status)?.Total ?? 0);
     }
 }

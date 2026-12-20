@@ -14,9 +14,15 @@ namespace Awaaz.Web.Controllers;
 public sealed class AdminAwarenessController(ApplicationDbContext db, IProtectedFileStorage storage, ILogger<AdminAwarenessController> logger) : Controller
 {
     private const long MultipartLimit = 52_559_872;
-    public async Task<IActionResult> Index()
+    public async Task<IActionResult> Index(int page = 1)
     {
-        var campaigns = await db.AwarenessCampaigns.AsNoTracking().OrderByDescending(x => x.UpdatedAtUtc)
+        var query = db.AwarenessCampaigns.AsNoTracking();
+        const int size = 12;
+        var pages = Math.Max(1, (int)Math.Ceiling(await query.CountAsync() / (double)size));
+        page = Math.Clamp(page, 1, pages);
+        ViewData["Pager"] = new PaginationViewModel { Page = page, TotalPages = pages };
+        var campaigns = await query.OrderByDescending(x => x.UpdatedAtUtc)
+            .ThenBy(x => x.Id).Skip((page - 1) * size).Take(size)
             .Select(x => new AwarenessCampaignListItemViewModel
             {
                 Id = x.Id, Title = x.Title, Category = x.Category, Language = x.Language,

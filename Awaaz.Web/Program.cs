@@ -26,7 +26,7 @@ if (keyVaultEnabled)
 }
 
 // Add services to the container.
-builder.Services.AddControllersWithViews();
+builder.Services.AddControllersWithViews(options => options.Filters.Add(new Microsoft.AspNetCore.Mvc.AutoValidateAntiforgeryTokenAttribute()));
 builder.Services.AddMemoryCache();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddRateLimiter(options =>
@@ -227,27 +227,33 @@ app.MapControllerRoute(
 app.MapGet("/health/live", () => Results.Ok(new { status = "Healthy" })).AllowAnonymous();
 app.MapGet("/health/ready", async (ApplicationDbContext db, IServiceProvider services, HttpContext httpContext) =>
 {
-    using var timeout = CancellationTokenSource.CreateLinkedTokenSource(httpContext.RequestAborted);
-    timeout.CancelAfter(TimeSpan.FromSeconds(3));
-    try
+    async Task<bool> Probe(string name, int seconds, Func<CancellationToken, Task<bool>> check)
     {
-        if (!await db.Database.CanConnectAsync(timeout.Token))
-            return Results.Json(new { status = "Unavailable" }, statusCode: StatusCodes.Status503ServiceUnavailable);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(httpContext.RequestAborted);
+        timeout.CancelAfter(TimeSpan.FromSeconds(seconds));
+        try
+        {
+            if (await check(timeout.Token)) return true;
+            app.Logger.LogWarning("Readiness check failed for {Dependency}", name);
+        }
+        catch (Exception ex)
+        {
+            app.Logger.LogWarning("Readiness failure for {Dependency} ({Kind})", name, ex.GetType().Name);
+        }
+        return false;
+    }
 
-        var blob = services.GetService<AzureBlobFileStorage>();
-        if (blob is not null && !await blob.CheckHealthAsync(timeout.Token))
-            return Results.Json(new { status = "Unavailable" }, statusCode: StatusCodes.Status503ServiceUnavailable);
-
-        return Results.Ok(new { status = "Ready" });
-    }
-    catch (Exception exception) when (exception is not OperationCanceledException)
+    httpContext.Response.Headers.CacheControl = "no-store";
+    var sql = Probe("SQL", 40, async token =>
     {
-        return Results.Json(new { status = "Unavailable" }, statusCode: StatusCodes.Status503ServiceUnavailable);
-    }
-    catch (OperationCanceledException)
-    {
-        return Results.Json(new { status = "Unavailable" }, statusCode: StatusCodes.Status503ServiceUnavailable);
-    }
+        if (!db.Database.IsRelational()) return await db.Database.CanConnectAsync(token);
+        await db.Database.ExecuteSqlRawAsync("SELECT 1", token);
+        return true;
+    });
+    var blob = Probe("Blob", 10, token =>
+        services.GetService<AzureBlobFileStorage>()?.CheckHealthAsync(token) ?? Task.FromResult(true));
+    var healthy = (await Task.WhenAll(sql, blob)).All(result => result);
+    return Results.Json(new { status = healthy ? "Healthy" : "Unavailable" }, statusCode: healthy ? 200 : 503);
 }).AllowAnonymous();
 
 
