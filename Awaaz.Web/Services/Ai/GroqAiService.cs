@@ -20,6 +20,7 @@ public sealed class GroqAiService(HttpClient client, IConfiguration configuratio
         if (string.IsNullOrWhiteSpace(key)) key = configuration["GROQ_API_KEY"];
         key = key?.Trim().Trim('"', '\'').Trim();
         if (string.IsNullOrWhiteSpace(key)) return new(null, "setup");
+        if (key.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)) key = key[7..].Trim();
         if (cache.TryGetValue<string>(Cooldown, out var reason)) return new(null, reason);
 
         var model = configuration["Ai:GroqModel"]?.Trim();
@@ -29,6 +30,8 @@ public sealed class GroqAiService(HttpClient client, IConfiguration configuratio
         try
         {
             using var request = new HttpRequestMessage(HttpMethod.Post, "chat/completions");
+            request.Headers.UserAgent.ParseAdd("AAWAZ/1.0");
+            request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
             request.Content = CreateContent(model, instruction, data, schema);
             using var response = await client.SendAsync(request, token);
@@ -37,7 +40,8 @@ public sealed class GroqAiService(HttpClient client, IConfiguration configuratio
                 var failure = response.StatusCode switch
                 {
                     HttpStatusCode.TooManyRequests => "quota",
-                    HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => "access",
+                    HttpStatusCode.Unauthorized => "groq-auth",
+                    HttpStatusCode.Forbidden => await ClassifyForbiddenAsync(response, token),
                     HttpStatusCode.NotFound => "model",
                     >= HttpStatusCode.InternalServerError => "service",
                     _ => "request"
@@ -76,6 +80,20 @@ public sealed class GroqAiService(HttpClient client, IConfiguration configuratio
             logger.LogWarning("Groq response unavailable ({FailureType}).", ex.GetType().Name);
             return new(null, failure);
         }
+    }
+
+    // Use only fixed codes. Provider messages may contain account information or parts of a key.
+    private static async Task<string> ClassifyForbiddenAsync(HttpResponseMessage response, CancellationToken token)
+    {
+        var body = await response.Content.ReadAsStringAsync(token);
+        bool Has(string term) => body.Contains(term, StringComparison.OrdinalIgnoreCase);
+        if (Has("model_permission_blocked_project")) return "groq-project-model";
+        if (Has("model_permission_blocked_org")) return "groq-org-model";
+        if (Has("unsupported_country") || Has("country is not supported") || Has("unsupported_region") ||
+            Has("not available in your region") || Has("not supported in your region") ||
+            Has("not available in your country") || Has("error code: 1009")) return "groq-region";
+        if (Has("error code: 1010") || Has("cloudflare")) return "groq-edge";
+        return "groq-forbidden";
     }
 
     private static HttpContent CreateContent(string model, string instruction, object data, object schema)

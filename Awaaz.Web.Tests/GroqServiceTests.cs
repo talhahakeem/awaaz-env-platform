@@ -61,6 +61,29 @@ public sealed class GroqServiceTests
         }
     }
 
+    [Theory]
+    [InlineData("401", "groq-auth")]
+    [InlineData("model_permission_blocked_org", "groq-org-model")]
+    [InlineData("model_permission_blocked_project", "groq-project-model")]
+    [InlineData("unsupported_country_region_territory", "groq-region")]
+    [InlineData("error code: 1010", "groq-edge")]
+    [InlineData("other", "groq-forbidden")]
+    public async Task AccessFailuresOnlyExposeFixedCodes(string rejection, string expected)
+    {
+        var handler = new ProviderHandler("denied") { Rejection = rejection };
+        using var http = new HttpClient(handler) { BaseAddress = new Uri("https://api.groq.com/openai/v1/") };
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        var key = Guid.NewGuid().ToString("N");
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+            { ["Ai:GroqApiKey"] = "Bearer " + key }).Build();
+        var service = new GroqAiService(http, config, cache, NullLogger<GroqAiService>.Instance);
+        var result = await service.GenerateAsync<object>("test", new { }, new { }, default);
+        Assert.Null(result.Value);
+        Assert.Equal(expected, result.UnavailableReason);
+        Assert.Equal("Bearer " + key, Assert.Single(handler.GroqRequests).Authorization);
+        Assert.Equal("AAWAZ/1.0", handler.Agent);
+    }
+
     [Fact]
     public async Task TypedClientUsesBearerAndValidatedSchemasOnAllFourMvcRoutes()
     {
@@ -137,6 +160,8 @@ public sealed class GroqServiceTests
     private sealed class ProviderHandler(string scenario) : HttpMessageHandler
     {
         public List<(string Url, string Authorization, string Body)> GroqRequests { get; } = [];
+        public string? Rejection { get; init; }
+        public string? Agent { get; private set; }
         public int GeminiCalls { get; private set; }
         public bool CrossedCredentials { get; private set; }
 
@@ -157,6 +182,12 @@ public sealed class GroqServiceTests
             var body = await request.Content!.ReadAsStringAsync(cancellationToken);
             GroqRequests.Add((url.AbsoluteUri, request.Headers.Authorization?.ToString() ?? "", body));
             CrossedCredentials |= request.Headers.Contains("x-goog-api-key");
+            Agent = request.Headers.UserAgent.ToString();
+            if (scenario == "denied")
+                return new HttpResponseMessage(Rejection == "401" ? HttpStatusCode.Unauthorized : HttpStatusCode.Forbidden)
+                {
+                    Content = JsonContent.Create(new { error = new { code = Rejection, message = "Sensitive error content" } })
+                };
             if (scenario == "timeout") throw new TaskCanceledException();
             if (scenario == "quota") return new HttpResponseMessage(HttpStatusCode.TooManyRequests);
             if (scenario is "error" or "both-down") return new HttpResponseMessage(HttpStatusCode.BadGateway);
