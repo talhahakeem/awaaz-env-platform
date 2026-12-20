@@ -17,7 +17,7 @@ public sealed class ContentWriter(IGeminiAiService gemini)
         var date = request.Date?.ToString("d MMMM yyyy 'at' HH:mm 'UTC'", CultureInfo.InvariantCulture);
         var language = campaign ? request.Language : AwarenessCampaignLanguage.English;
         var subject = campaign ? "awareness campaign" : "plantation event";
-        var generated = await gemini.GenerateAsync<Copy>(
+        var response = await gemini.GenerateAsync<Copy>(
             $"Write an inviting AAWAZ {subject} description in {language} and two or three practical highlights. " +
             "Use the supplied title and details. Omit unknown facts. No inventions, promises, statistics, supplies or sign-up deadlines. " +
             "Keep the paragraph under 650 characters and each highlight under 120 characters.",
@@ -27,6 +27,7 @@ public sealed class ContentWriter(IGeminiAiService gemini)
                 highlights = new { type = "array", minItems = 2, maxItems = 3, items = new { type = "string" } }
             }, required = new[] { "description", "highlights" } }, token);
 
+        var generated = response.Value;
         if (generated?.Highlights is { Length: 2 or 3 } highlights && AiText.Safe(generated.Description, 650) &&
             highlights.All(h => AiText.Safe(h, 120)) && highlights.Distinct(StringComparer.OrdinalIgnoreCase).Count() == highlights.Length)
             return new(AiText.Plain(generated.Description, 650), highlights.Select(h => AiText.Plain(h, 120)).ToArray(), true);

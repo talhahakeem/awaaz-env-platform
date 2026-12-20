@@ -50,7 +50,7 @@ public sealed class ComplaintTriage(ApplicationDbContext db, IGeminiAiService ge
             .Where(words.Contains).Distinct().ToArray();
         if (categories.Count > 0 && signals.Length > 0)
         {
-            var result = await gemini.GenerateAsync<Suggestion>(
+            var response = await gemini.GenerateAsync<Suggestion>(
                 "Classify these environmental report signals using exactly one allowed category and priority. " +
                 "High means immediate harm; medium means persistent or significant impact. Give one short reason under 160 characters.",
                 new { request.Kind, signals, categories },
@@ -59,6 +59,7 @@ public sealed class ComplaintTriage(ApplicationDbContext db, IGeminiAiService ge
                     priority = new { type = "string", @enum = Priorities },
                     reason = new { type = "string" }
                 }, required = new[] { "category", "priority", "reason" } }, token);
+            var result = response.Value;
             if (result is not null && categories.Contains(result.Category) && Priorities.Contains(result.Priority)
                 && AiText.Safe(result.Reason, 160) && (!urgent || result.Priority == "High"))
             {

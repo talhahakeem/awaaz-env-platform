@@ -162,6 +162,7 @@ builder.Services.ConfigureApplicationCookie(options =>
 });
 builder.Services.AddScoped<ActiveUserCookieEvents>();
 builder.Services.AddScoped<IdentityInitializationService>();
+builder.Services.AddScoped<NoiseCategoryInitializer>();
 builder.Services.AddScoped<DevelopmentDemoSeeder>();
 var storageProvider = builder.Configuration["Storage:Provider"]?.Trim();
 if (string.IsNullOrWhiteSpace(storageProvider))
@@ -215,6 +216,7 @@ await using (var scope = app.Services.CreateAsyncScope())
         var identityInitialization = scope.ServiceProvider
             .GetRequiredService<IdentityInitializationService>();
         await identityInitialization.InitializeAsync();
+        await scope.ServiceProvider.GetRequiredService<NoiseCategoryInitializer>().EnsureAsync();
     }
 
     if (app.Environment.IsDevelopment() &&
