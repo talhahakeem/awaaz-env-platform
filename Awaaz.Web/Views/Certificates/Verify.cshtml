@@ -11,7 +11,7 @@
 {
     <partial name="_Credential" model="Model" />
 }
-else if (!string.IsNullOrWhiteSpace(Model.CertificateNumber))
+else if (Context.Request.Query.ContainsKey("certificateNumber"))
 {
-    <div class="alert alert-danger">No valid certificate was found for that number.</div>
+    <div class="alert alert-danger" role="alert">No valid certificate was found. Enter one certificate number exactly as printed.</div>
 }

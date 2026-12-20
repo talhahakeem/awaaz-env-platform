@@ -117,14 +117,24 @@ public sealed class ParticipationLifecycleTests
         var registration = await host.Read(db => db.PlantationRegistrations.SingleAsync());
         Assert.Contains("Pending within-area GPS check-in", await volunteer.GetStringAsync("/PlantationEvents/MyRegistrations"));
         var checkIn = $"/Attendance/CheckIn?registrationId={registration.Id}";
-        var location = new Dictionary<string, string> { ["Latitude"] = "31.5", ["Longitude"] = "74.3" };
+        // At this latitude, 0.000899 degrees north is 99.96 m and 0.000900 is 100.08 m.
+        var location = new Dictionary<string, string> { ["Latitude"] = "31.500899", ["Longitude"] = "74.3" };
+        host.Clock.Now = start.AddTicks(-1);
         await Post(volunteer, checkIn, checkIn, location);
         Assert.Contains("only during the approved event", await volunteer.GetStringAsync(checkIn));
         Assert.Equal(0, await host.Read(db => db.AttendanceCheckIns.CountAsync()));
-        host.Clock.Now = start.AddHours(3);
+        host.Clock.Now = start.AddHours(2).AddTicks(1);
         await Post(volunteer, checkIn, checkIn, location);
         Assert.Equal(0, await host.Read(db => db.AttendanceCheckIns.CountAsync()));
+        Assert.Contains("only during the approved event", await volunteer.GetStringAsync(checkIn));
         host.Clock.Now = start;
+        using (var outside = await PostResponse(volunteer, checkIn, checkIn,
+            new() { ["Latitude"] = "31.500900", ["Longitude"] = "74.3" }))
+        {
+            Assert.Equal(HttpStatusCode.OK, outside.StatusCode);
+            Assert.Contains("outside the event area", await outside.Content.ReadAsStringAsync());
+            Assert.Equal(0, await host.Read(db => db.AttendanceCheckIns.CountAsync()));
+        }
         foreach (var bad in new[] { "31.6", "91", "not-a-number", "" })
         {
             using var response = await PostResponse(volunteer, checkIn, checkIn,
@@ -132,7 +142,11 @@ public sealed class ParticipationLifecycleTests
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             Assert.Equal(0, await host.Read(db => db.AttendanceCheckIns.CountAsync()));
         }
-        if (!evidenceFirst) await Post(volunteer, checkIn, checkIn, location);
+        if (!evidenceFirst)
+        {
+            await Post(volunteer, checkIn, checkIn, location);
+            Assert.Equal(0, await host.Read(db => db.Certificates.CountAsync()));
+        }
         var upload = $"/Evidence/Upload?registrationId={registration.Id}";
         using (var bad = await Upload(volunteer, upload, upload, new(), "Photo", "evidence.txt", "text/plain", png))
             Assert.Equal(HttpStatusCode.OK, bad.StatusCode);
@@ -141,6 +155,7 @@ public sealed class ParticipationLifecycleTests
             Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
         var evidence = await host.Read(db => db.EvidenceSubmissions.SingleAsync());
         Assert.Equal(EvidenceStatus.Pending, evidence.EvidenceStatus);
+        Assert.Equal(0, await host.Read(db => db.Certificates.CountAsync()));
         Assert.Equal(png, await volunteer.GetByteArrayAsync($"/Evidence/Download/{evidence.Id}"));
         Assert.Equal(HttpStatusCode.Forbidden, (await volunteer.GetAsync($"/Evidence/Review/{evidence.Id}")).StatusCode);
         host.Failure.FailNextCertificate = failFirstIssuance;
@@ -161,7 +176,11 @@ public sealed class ParticipationLifecycleTests
             host.Clock.Now = start.AddHours(2); // Inclusive UTC end boundary.
             await Post(volunteer, checkIn, checkIn, location);
         }
-        Assert.Equal(GpsResult.WithinExpectedArea, (await host.Read(db => db.AttendanceCheckIns.SingleAsync())).GpsResult);
+        var attendance = await host.Read(db => db.AttendanceCheckIns.SingleAsync());
+        Assert.Equal(GpsResult.WithinExpectedArea, attendance.GpsResult);
+        Assert.Equal(registration.Id, attendance.PlantationRegistrationId);
+        Assert.Equal(host.Clock.Now, attendance.CheckedInAtUtc);
+        Assert.InRange(attendance.DistanceFromEventMeters!.Value, 99.95m, 100m);
         if (failFirstIssuance)
         {
             Assert.Equal(0, await host.Read(db => db.Certificates.CountAsync()));
@@ -173,6 +192,11 @@ public sealed class ParticipationLifecycleTests
         Assert.Equal(1, host.PdfCount);
         Assert.Equal(1, await host.Read(db => db.Certificates.CountAsync()));
         var certificate = await host.Read(db => db.Certificates.SingleAsync());
+        Assert.Equal(registration.Id, certificate.PlantationRegistrationId);
+        Assert.Equal(item.Id, registration.PlantationEventId);
+        Assert.Equal(Guid.Parse("f0000000-0000-0000-0000-000000000002"), registration.VolunteerUserId);
+        Assert.Equal(host.Clock.Now, certificate.IssuedAtUtc);
+        Assert.Matches($"^AWAAZ-{certificate.IssuedAtUtc:yyyy}-[A-F0-9]{{32}}$", certificate.CertificateNumber);
         Assert.Contains(certificate.CertificateNumber, await volunteer.GetStringAsync("/Certificates"));
         Assert.Contains("View Certificate", await volunteer.GetStringAsync("/PlantationEvents/MyRegistrations"));
         Assert.Contains("View Certificate", await volunteer.GetStringAsync($"/Evidence/History?registrationId={registration.Id}"));
@@ -183,19 +207,100 @@ public sealed class ParticipationLifecycleTests
         Assert.Equal(HttpStatusCode.NotFound, (await otherVolunteer.GetAsync(checkIn)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await otherOrganization.GetAsync($"/Evidence/Review/{evidence.Id}")).StatusCode);
         var details = await volunteer.GetStringAsync($"/Certificates/Details/{certificate.Id}");
-        Assert.Contains("data:image/png;base64,", details);
-        Assert.Contains("data-print", details);
-        Assert.Contains("Valid certificate", await anonymous.GetStringAsync($"/Certificates/Verify?certificateNumber={certificate.CertificateNumber.ToLowerInvariant()}"));
-        Assert.DoesNotContain("Valid certificate", await anonymous.GetStringAsync("/Certificates/Verify?certificateNumber=invalid"));
-        var pdf = await volunteer.GetByteArrayAsync($"/Certificates/Download/{certificate.Id}");
-        Assert.True(pdf.AsSpan().StartsWith("%PDF-"u8));
+        var number = certificate.CertificateNumber;
+        var qr = CertificateArtifactTests.CheckWebCredential(details, number, "Test Volunteer", item.Title, profile.OrganizationName);
+        // Resolve the decoded path against the in-memory HTTP server only.
+        var verified = await anonymous.GetStringAsync(qr.PathAndQuery);
+        Assert.Equal(qr, CertificateArtifactTests.CheckWebCredential(verified, number, "Test Volunteer", item.Title, profile.OrganizationName));
+        Assert.Contains("Valid certificate", await anonymous.GetStringAsync($"/Certificates/Verify?certificateNumber=%20{number.ToLowerInvariant()}%20"));
+        var tampered = number[..^1] + (number[^1] == '0' ? "1" : "0");
+        foreach (var value in new[] { "invalid", tampered, number + "&certificateNumber=" + tampered })
+        {
+            var rejected = await anonymous.GetStringAsync("/Certificates/Verify?certificateNumber=" + value);
+            Assert.Contains("No valid certificate", rejected);
+            Assert.DoesNotContain("Valid certificate", rejected);
+            Assert.DoesNotContain("Test Volunteer", rejected);
+            Assert.DoesNotContain("data-share=", rejected);
+        }
+        using var download = await volunteer.GetAsync($"/Certificates/Download/{certificate.Id}");
+        Assert.Equal(HttpStatusCode.OK, download.StatusCode);
+        Assert.Equal("application/pdf", download.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(number + ".pdf", download.Content.Headers.ContentDisposition?.FileNameStar);
+        var pdf = await download.Content.ReadAsByteArrayAsync();
+        CertificateArtifactTests.CheckPdf(pdf, number, "Test Volunteer", item.Title, profile.OrganizationName, start, certificate.IssuedAtUtc);
         // Repeated review/generation/check-in must not create duplicate artifacts or audit entries.
         await Post(organization, $"/Evidence/Review/{evidence.Id}", $"/Evidence/Review/{evidence.Id}", new() { ["Status"] = "Accepted" });
         await Post(volunteer, "/PlantationEvents/MyRegistrations", $"/Certificates/Generate?registrationId={registration.Id}", new());
-        await Post(volunteer, checkIn, checkIn, location);
+        await Post(volunteer, checkIn, checkIn, new() { ["Latitude"] = "31.5", ["Longitude"] = "74.3" });
+        Assert.Contains("already has a check-in", await volunteer.GetStringAsync(checkIn));
+        var unchanged = await host.Read(db => db.AttendanceCheckIns.SingleAsync());
+        Assert.Equal(attendance.Id, unchanged.Id);
+        Assert.Equal(attendance.Latitude, unchanged.Latitude);
+        Assert.Equal(number, await host.Read(db => db.Certificates.Select(x => x.CertificateNumber).SingleAsync()));
+        Assert.Equal(1, host.PdfCount);
         Assert.Equal(1, await host.Read(db => db.Certificates.CountAsync()));
         Assert.Equal(1, await host.Read(db => db.AttendanceCheckIns.CountAsync()));
         Assert.Equal(1, await host.Read(db => db.AuditLogs.CountAsync(x => x.Action == "CertificateIssued")));
+    }
+
+    [Fact]
+    public async Task SeparateVolunteersAndEventsGetDistinctVerifiableCertificates()
+    {
+        using var host = new LifecycleHost();
+        await host.InitializeAsync();
+        var now = host.Clock.Now;
+        var organizer = new ApplicationUser { Id = Guid.NewGuid(), UserName = "organizer@example.test", FullName = "Organizer" };
+        var profile = new OrganizationProfile
+        {
+            Id = Guid.NewGuid(), UserId = organizer.Id, OrganizationName = "Community gardens",
+            VerificationStatus = OrganizationVerificationStatus.Approved
+        };
+        var volunteers = new[] { "Amal Khan", "Sara Ali" }.Select(name => new ApplicationUser
+            { Id = Guid.NewGuid(), FullName = name, UserName = name.Replace(" ", "") + "@example.test" }).ToArray();
+        var registrations = volunteers.Select((volunteer, index) => new PlantationRegistration
+        {
+            Id = Guid.NewGuid(), VolunteerUserId = volunteer.Id,
+            PlantationEvent = new PlantationEvent
+            {
+                Id = Guid.NewGuid(), OrganizationProfile = profile, Title = $"Planting day {index + 1}",
+                Latitude = 31.5m, Longitude = 74.3m, Capacity = 10, ApprovalStatus = PlantationEventApprovalStatus.Approved,
+                StartAtUtc = now.AddMinutes(-30), EndAtUtc = now.AddMinutes(30)
+            },
+            EvidenceSubmissions = [new EvidenceSubmission
+            {
+                Id = Guid.NewGuid(), SubmittedByUserId = volunteer.Id, EvidenceStatus = EvidenceStatus.Accepted,
+                StorageKey = $"test-{index}.png", ContentType = "image/png", OriginalFileName = "proof.png", FileSizeBytes = 100
+            }]
+        }).ToArray();
+        await host.Write(async db =>
+        {
+            db.Users.Add(organizer);
+            db.Users.AddRange(volunteers);
+            db.PlantationRegistrations.AddRange(registrations);
+            await db.SaveChangesAsync();
+        });
+
+        foreach (var registration in registrations)
+        {
+            using var volunteer = host.Client("Volunteer", registration.VolunteerUserId);
+            var checkIn = $"/Attendance/CheckIn?registrationId={registration.Id}";
+            await Post(volunteer, checkIn, checkIn, new() { ["Latitude"] = "31.5", ["Longitude"] = "74.3" });
+        }
+        var certificates = await host.Read(db => db.Certificates.ToDictionaryAsync(c => c.PlantationRegistrationId));
+        Assert.Equal(2, certificates.Count);
+        Assert.Equal(2, certificates.Values.Select(c => c.CertificateNumber).Distinct().Count());
+        Assert.Equal(2, certificates.Values.Select(c => c.StorageKey).Distinct().Count());
+        Assert.Equal(2, host.PdfCount);
+        using var visitor = host.Client();
+        for (var i = 0; i < volunteers.Length; i++)
+        {
+            var certificate = certificates[registrations[i].Id];
+            var page = await visitor.GetStringAsync("/Certificates/Verify?certificateNumber=" + certificate.CertificateNumber);
+            CertificateArtifactTests.CheckWebCredential(page, certificate.CertificateNumber, volunteers[i].FullName,
+                registrations[i].PlantationEvent.Title, profile.OrganizationName);
+            Assert.DoesNotContain(volunteers[1 - i].FullName, page);
+            Assert.DoesNotContain(registrations[1 - i].PlantationEvent.Title, page);
+        }
     }
 
     [Fact]

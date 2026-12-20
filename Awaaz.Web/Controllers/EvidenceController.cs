@@ -15,6 +15,7 @@ public sealed class EvidenceController(
     IProtectedFileStorage storage,
     INotificationService notifications,
     CertificateIssuanceService issuance,
+    TimeProvider clock,
     ILogger<EvidenceController> logger) : Controller
 {
     private const long MultipartLimit = 52_559_872;
@@ -67,7 +68,7 @@ public sealed class EvidenceController(
                 ContentType = stored.ContentType,
                 FileSizeBytes = stored.Length,
                 EvidenceStatus = EvidenceStatus.Pending,
-                SubmittedAtUtc = DateTime.UtcNow
+                SubmittedAtUtc = clock.GetUtcNow().UtcDateTime
             });
             await ProtectedUploadCleanup.PersistWithCompensationAsync(storage, uploadedKey,
                 () => dbContext.SaveChangesAsync(HttpContext.RequestAborted), logger, CancellationToken.None);
@@ -202,7 +203,7 @@ public sealed class EvidenceController(
             ? null
             : model.ReviewRemarks.Trim();
         evidence.ReviewedByUserId = GetUserId();
-        evidence.ReviewedAtUtc = DateTime.UtcNow;
+        evidence.ReviewedAtUtc = clock.GetUtcNow().UtcDateTime;
         await dbContext.SaveChangesAsync();
         if (model.Status == EvidenceStatus.Accepted)
             await issuance.TryIssueAsync(evidence.PlantationRegistrationId, User);

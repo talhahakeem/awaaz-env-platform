@@ -8,7 +8,7 @@ namespace Awaaz.Web.Services;
 public sealed class CertificateIssuanceService(
     ApplicationDbContext dbContext, CertificatePdfService pdfService,
     IProtectedFileStorage storage, INotificationService notifications,
-    IAuditService audit, ILogger<CertificateIssuanceService> logger)
+    IAuditService audit, TimeProvider clock, ILogger<CertificateIssuanceService> logger)
 {
     public async Task<Guid?> TryIssueAsync(Guid registrationId, ClaimsPrincipal actor)
     {
@@ -35,7 +35,7 @@ public sealed class CertificateIssuanceService(
             .Include(x => x.EvidenceSubmissions).SingleOrDefaultAsync(x => x.Id == registrationId);
         if (registration is null || !WorkflowRules.IsCertificateEligible(registration)) return null;
         var actorId = Guid.Parse(actor.FindFirstValue(ClaimTypes.NameIdentifier)!);
-        var issuedAtUtc = DateTime.UtcNow;
+        var issuedAtUtc = clock.GetUtcNow().UtcDateTime;
         var certificateNumber = $"AWAAZ-{issuedAtUtc:yyyy}-{Guid.NewGuid():N}".ToUpperInvariant();
         var pdf = pdfService.Generate(
             registration.VolunteerUser.FullName,

@@ -136,13 +136,15 @@ public sealed class CertificatesController(
 
     [AllowAnonymous]
     [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("Sensitive")]
-    public async Task<IActionResult> Verify(string? certificateNumber)
+    public async Task<IActionResult> Verify([FromQuery] string? certificateNumber)
     {
-        var normalizedNumber = certificateNumber?.Trim().ToUpperInvariant();
-        if (string.IsNullOrWhiteSpace(normalizedNumber))
+        // Never pick the first value of an ambiguous QR link.
+        if (Request.Query[nameof(certificateNumber)].Count != 1 ||
+            string.IsNullOrWhiteSpace(certificateNumber) || certificateNumber.Length > 100)
         {
             return View(new CertificateVerificationViewModel { IsValid = false });
         }
+        var normalizedNumber = certificateNumber.Trim().ToUpperInvariant();
 
         var model = await dbContext.Certificates.AsNoTracking()
             .Where(x => x.CertificateNumber == normalizedNumber)
